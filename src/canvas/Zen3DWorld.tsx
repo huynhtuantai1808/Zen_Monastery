@@ -4,7 +4,7 @@ import { soundEngine } from '../services/audioEngine';
 import { useGameStore } from '../store/gameStore';
 import type { CharacterAppearance } from '../types/game';
 import { loadChibiCharacter } from '../services/characterLoader';
-import { preloadMonkVoiceAudio, stopAbbotVoice, speakGuanyinPrayerLiturgy } from '../services/monkVoiceService';
+import { preloadMonkVoiceAudio, stopAbbotVoice } from '../services/monkVoiceService';
 import { preloadTueTamVoice, speakTueTamVoice, stopTueTamVoice } from '../services/tueTamVoiceService';
 import { useZenBridge, zenWorldBridge } from './bridge/zenWorldBridge';
 import { Zen3DOverlays } from './Zen3DOverlays';
@@ -81,9 +81,11 @@ import { createRedesignedTempleGate, createMonasteryPerimeterWalls, type Perimet
 import { createLotusPondEnsemble, type KoiFishData } from './world/buildings/lotusPondEnsemble';
 import { createBackCourtyardEnsemble } from './world/buildings/backCourtyardEnsemble';
 import { createGuanyinShrineEnsemble, type GuanyinShrineReturnData } from './world/buildings/guanyinShrineEnsemble';
+import { createScriptureLibraryEnsemble } from './world/buildings/scriptureLibraryEnsemble';
 import { createShrineNpcEnsemble, type ShrineNpcEnsembleResult } from './world/npcs/shrineNpcs';
 import { PilgrimageActionHud, type PilgrimageRitualType, GUANYIN_BLESSING_VERSES } from '../components/PilgrimageActionHud';
-import { findSmartPath, hasLineOfSight } from './world/navigation';
+import { SutraReaderModal } from '../components/SutraReaderModal';
+import { findSmartPath, hasLineOfSight, clampNavTargetToWalkable } from './world/navigation';
 
 // CẤU HÌNH ĐỘNG HỌC DI CHUYỂN NHÂN VẬT CHÍNH (RESPONSIVE MOVEMENT CONFIG)
 const BASE_SPEED = 5.8; // m/s - Vận tốc đi bộ cơ bản (+61% so với 3.6 cũ)
@@ -389,8 +391,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
   const [inGuanyinShrineRange, setInGuanyinShrineRange] = useState(false);
   const [activePilgrimageRitual, setActivePilgrimageRitual] = useState<PilgrimageRitualType>('NONE');
   const [activeBlessingText, setActiveBlessingText] = useState<string | null>(null);
-  const [isPrayerVoiceActive, setIsPrayerVoiceActive] = useState<boolean>(false);
-  const prayerVoiceCancelRef = useRef<(() => void) | null>(null);
+  const [isSutraReaderOpen, setIsSutraReaderOpen] = useState(false);
   const pilgrimageTimerRef = useRef<number>(0);
   const destinationMarkerRef = useRef<THREE.Group | null>(null);
   const nightLightsRef = useRef<THREE.PointLight[]>([]);
@@ -735,56 +736,37 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       monkGroupRef.current.rotation.y = 0;
     }
 
-    soundEngine.playWindChime();
+    soundEngine.playSingingBowl();
+    soundEngine.playWoodenFish();
 
     const verse = GUANYIN_BLESSING_VERSES[Math.floor(Math.random() * GUANYIN_BLESSING_VERSES.length)];
     const fullBlessing = `【 ${verse.title} 】\n\n${verse.invoking}\n\n${verse.verse}\n\n${verse.blessing}`;
     setActiveBlessingText(fullBlessing);
     propsRef.current.onAddMerit(35, 50, 40, '✨ Khấn Nguyện Trước Quán Thế Âm Bồ Tát');
-
-    // Tự động cất tiếng tụng đọc văn khấn Quán Âm trang nghiêm thanh tịnh
-    if (prayerVoiceCancelRef.current) {
-      prayerVoiceCancelRef.current();
-    }
-    const cancel = speakGuanyinPrayerLiturgy(fullBlessing, {
-      onStart: () => setIsPrayerVoiceActive(true),
-      onEnd: () => setIsPrayerVoiceActive(false),
-    });
-    prayerVoiceCancelRef.current = cancel;
   }, [activePilgrimageRitual]);
 
-  const handleTogglePrayerVoice = useCallback(() => {
-    if (isPrayerVoiceActive) {
-      if (prayerVoiceCancelRef.current) {
-        prayerVoiceCancelRef.current();
-        prayerVoiceCancelRef.current = null;
-      }
-      stopAbbotVoice();
-      setIsPrayerVoiceActive(false);
-    } else if (activeBlessingText) {
-      if (prayerVoiceCancelRef.current) {
-        prayerVoiceCancelRef.current();
-      }
-      const cancel = speakGuanyinPrayerLiturgy(activeBlessingText, {
-        onStart: () => setIsPrayerVoiceActive(true),
-        onEnd: () => setIsPrayerVoiceActive(false),
-      });
-      prayerVoiceCancelRef.current = cancel;
-    }
-  }, [isPrayerVoiceActive, activeBlessingText]);
-
   const handleCloseBlessing = useCallback(() => {
-    if (prayerVoiceCancelRef.current) {
-      prayerVoiceCancelRef.current();
-      prayerVoiceCancelRef.current = null;
-    }
     stopAbbotVoice();
-    setIsPrayerVoiceActive(false);
     setActiveBlessingText(null);
     setActivePilgrimageRitual('NONE');
     monkPoseRef.current = 'STAND';
     useZenBridge.getState().setMonkPose('STAND');
   }, []);
+
+  const handleOpenSutraReader = useCallback(() => {
+    clearTargetPos();
+    isWalkingStateRef.current = false;
+    playerPosRef.current.x = 22.4;
+    playerPosRef.current.z = 13.0;
+    if (monkGroupRef.current) {
+      monkGroupRef.current.position.set(22.4, 0.65, 13.0);
+      monkGroupRef.current.rotation.set(0, -Math.PI / 2, 0);
+    }
+    monkPoseRef.current = 'INCENSE_BOW';
+    useZenBridge.getState().setMonkPose('INCENSE_BOW');
+    setIsSutraReaderOpen(true);
+    soundEngine.playWoodenFish();
+  }, [clearTargetPos]);
 
   // =========================================================================
   // BACKEND LOGIC: 7 CHỨC NĂNG HÀNH LỄ & TƯƠNG TÁC TẠI CHÙA MỘT CỘT & HỒ SEN
@@ -792,7 +774,6 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
 
   // 1. CHIÊM BÁI CHÙA MỘT CỘT (LIÊN HOA ĐÀI)
   const handleChiemBaiChuaMotCot = useCallback(() => {
-    preloadMonkVoiceAudio();
     soundEngine.playSingingBowl();
 
     playerPosRef.current.x = -19.5;
@@ -817,6 +798,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       role: 'Khai Thị Chiêm Bái Chùa Một Cột',
       text: 'A Di Đà Phật! Thiện nam tín nữ hữu duyên cất bước đến chiêm bái Chùa Một Cột - đóa sen ngàn năm bất hoại ngự giữa cõi trần. Hãy hướng tâm về Đức Quan Thế Âm Bồ Tát ngự nơi bảo điện, buông bỏ phiền não, cầu cho gia đạo thái hòa, tâm bồ-đề kiên cố vững vàng.',
       gatha: '🪷 Kệ Tán Thán Liên Hoa Đài:\n"Một cột vươn cao ngát sắc sen\nĐài thiêng trầm mặc cõi lòng thanh\nThành tâm đảnh lễ ngời Phật tánh\nPhước lạc viên dung vạn thuở an."',
+      muteVoice: true,
     });
 
     propsRef.current.onAddMerit(50, 50, 40, '🪷 Chiêm Bái Chùa Một Cột');
@@ -825,7 +807,6 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
   // 2. DÂNG HƯƠNG CẦU AN TẠI HỒ SEN
   const handleDangHuongHoSen = useCallback(() => {
     if (isIncenseBowingRef.current) return;
-    preloadMonkVoiceAudio();
     isIncenseBowingRef.current = true;
     useZenBridge.getState().setIsIncenseBowing(true);
     useZenBridge.getState().setMonkPose('INCENSE_BOW');
@@ -868,6 +849,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         role: 'Chứng Minh Dâng Hương Cầu An',
         text: 'Một nén tâm hương thấu tận mười phương Chư Phật. Thầy chứng minh công đức dâng hương của con tại hồ sen Liên Hoa Đài, nguyện cầu cho cha mẹ hiện tiền tăng long phước thọ, gia quyến bình an, vạn sự hanh thông, sở cầu như ý.',
         gatha: '🪔 Kệ Dâng Hương Cầu An:\n"Khói hương quyện tỏa cõi trời mây\nLòng thành kính gửi đức Từ Bi\nCầu an phước lộc tràn muôn lối\nTâm tĩnh an nhiên dứt não phi."',
+        muteVoice: true,
       });
     }, 4600);
   }, []);
@@ -1894,34 +1876,6 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     westLintel.position.set(-6.8, 6.1, 0);
     libGroup.add(westLintel);
 
-    // 3 Ancient Scripture Bookshelves inside Tàng Kinh Các
-    for (const bz of [-4.5, 0, 4.5]) {
-      const shelfGroup = new THREE.Group();
-      shelfGroup.position.set(1.5, 0, bz);
-
-      const shelfMesh = new THREE.Mesh(new THREE.BoxGeometry(8.5, 5.2, 1.1), matWoodWarm);
-      shelfMesh.position.set(0, 3.2, 0);
-      shelfMesh.castShadow = true;
-      shelfGroup.add(shelfMesh);
-
-      // Book/scroll slots
-      for (let sh = 0; sh < 4; sh++) {
-        const divider = new THREE.Mesh(new THREE.BoxGeometry(8.3, 0.08, 1.05), matDarkTimber);
-        divider.position.set(0, 1.4 + sh * 1.15, 0);
-        shelfGroup.add(divider);
-      }
-      libGroup.add(shelfGroup);
-    }
-
-    // Zen Calligraphy & Tea Table in Library
-    const teaTable = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.65, 1.8), matWoodWarm);
-    teaTable.position.set(-3.2, 0.925, 0);
-    libGroup.add(teaTable);
-
-    const teapot = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.25, 8), matBronze);
-    teapot.position.set(-3.2, 1.37, 0);
-    libGroup.add(teapot);
-
     // Red silk lanterns
     for (const lz of [-4.5, 4.5]) {
       const lantern = createStylizedSilkLantern(matLanternRed);
@@ -1940,6 +1894,15 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     libraryRoofsRef.current.push(libRoof);
     libGroup.add(libRoof);
     scene.add(libGroup);
+
+    // =========================================================================
+    // [ZONE 9: NỘI THẤT TÀNG KINH CÁC - KỆ SÁCH KINH GỖ LIM, BÀN ĐỌC KINH & BỒ ĐOÀN]
+    // =========================================================================
+    const scriptureLibData = createScriptureLibraryEnsemble(
+      { matStoneGrey, matRoofTile, matWoodLim, matTileBrick, matGold, matBronze },
+      nightLightsRef
+    );
+    scene.add(scriptureLibData.group);
 
     // =========================================================================
     // [ZONE 10: HẬU VIỆN SƠN TỰ - MODULE KIẾN TRÚC MỚI]
@@ -2188,7 +2151,8 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         const currentPy = playerPosRef.current.y || 0.42;
         const currentPx = playerPosRef.current.x;
         const currentPz = playerPosRef.current.z;
-        const resolved = resolveMonkCollision(rawTargetX, currentPy, rawTargetZ);
+        const clamped = clampNavTargetToWalkable(rawTargetX, rawTargetZ, currentPx, currentPz, MONK_COLLISION_RADIUS + 0.10, currentPy);
+        const resolved = resolveMonkCollision(clamped.x, currentPy, clamped.z, MONK_COLLISION_RADIUS, undefined, currentPx, currentPz);
         const floorY = getTerrainFloorElevation(resolved.x, resolved.z, currentPy);
 
         stopTueTamVoice();
@@ -2584,8 +2548,8 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
           const nextX = currentP.x + dispX;
           const nextZ = currentP.z + dispZ;
 
-          // Resolve Collision with World Colliders
-          const resolved = resolveMonkCollision(nextX, currentP.y, nextZ);
+          // Resolve Collision with World Colliders with continuous sub-stepping
+          const resolved = resolveMonkCollision(nextX, currentP.y, nextZ, MONK_COLLISION_RADIUS, undefined, currentP.x, currentP.z);
           const actualMovedX = resolved.x - currentP.x;
           const actualMovedZ = resolved.z - currentP.z;
           const actualMovedDist = Math.hypot(actualMovedX, actualMovedZ);
@@ -2933,7 +2897,26 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
                 });
               }
             } else if (zKey === 'LIBRARY') {
-              actionsList.push({ title: 'Đọc Kinh Bát Nhã & Pháp Cú', action: p.onOpenDharma, icon: '📜' });
+              actionsList.push({
+                title: 'Đọc Tụng Kinh Điển (Tàng Kinh Các)',
+                action: handleOpenSutraReader,
+                icon: '📜',
+              });
+              actionsList.push({
+                title: 'Đọc Kinh Bát Nhã & Pháp Cú',
+                action: p.onOpenDharma,
+                icon: '📖',
+              });
+              if (monkPoseRef.current !== 'STAND') {
+                actionsList.push({
+                  title: 'Đứng Dậy Bước Đi',
+                  action: () => {
+                    monkPoseRef.current = 'STAND';
+                    useZenBridge.getState().setMonkPose('STAND');
+                  },
+                  icon: '🚶',
+                });
+              }
             } else if (zKey === 'BACK_GARDEN') {
               actionsList.push({ title: 'Chẻ Củi Bếp Chùa', action: p.onOpenWoodChopping, icon: '🪓' });
               actionsList.push({ title: 'Gánh Nước Giếng Ngọc', action: p.onOpenWaterCarrying, icon: '🪣' });
@@ -3939,8 +3922,19 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         onMeditationPray={handlePrayGuanyin}
         activeBlessing={activeBlessingText}
         onCloseBlessing={handleCloseBlessing}
-        isPrayerVoiceActive={isPrayerVoiceActive}
-        onTogglePrayerVoice={handleTogglePrayerVoice}
+      />
+
+      {/* Modal Tàng Kinh Các - Đọc Tụng Kinh Điển Phật Giáo */}
+      <SutraReaderModal
+        isOpen={isSutraReaderOpen}
+        onClose={() => {
+          setIsSutraReaderOpen(false);
+          monkPoseRef.current = 'STAND';
+          useZenBridge.getState().setMonkPose('STAND');
+        }}
+        onCompleteSutra={(_sutraId, merit, wisdom, peace) => {
+          propsRef.current.onAddMerit(merit, wisdom, peace, '📜 Đọc Tụng Kinh Điển Viên Mãn');
+        }}
       />
     </div>
   );

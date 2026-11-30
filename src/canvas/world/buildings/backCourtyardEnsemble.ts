@@ -1099,6 +1099,13 @@ export function createBackCourtyardEnsemble(
   );
   backGardenGroup.add(kitchenSmoke);
 
+  // =========================================================================
+  // 7. ĐẠI ĐIỆN HẬU TỔ (HẬU ĐIỆN / NHÀ TỔ: TỌA ĐỘ WORLD X = 0, Z = -37.0)
+  // Tôn tạo đại điện 5 gian uy nghiêm thờ Tổ Sư Bồ Đề Đạt Ma & Vườn Thiền
+  // =========================================================================
+  const hauDienStructure = createHauDienAncestralHallStructure(materials, nightLightsRef);
+  backGardenGroup.add(hauDienStructure);
+
   return {
     group: backGardenGroup,
     bambooCulms,
@@ -1106,5 +1113,356 @@ export function createBackCourtyardEnsemble(
     woodStationAnchor: new THREE.Vector3(-2.0, 0.50, -45.5),
     wellStationAnchor: new THREE.Vector3(12.0, 0.46, -43.5),
   };
+}
+
+/**
+ * Tôn tạo 3D cấu trúc Hậu Điện (Ancestral Hall / Nhà Tổ) thờ Thiền Tổ Đạt Ma
+ * Gồm:
+ * 1. Khối chân bệ đá hoa cương tam cấp (Granite Stone Podium, Y = 0.58m)
+ * 2. Khung nhà 5 gian 12 cột gỗ lim đại thụ & đấu củng chạm rồng
+ * 3. Mái ngói cong cổ truyền với kìm nóc há miệng & bình cam lộ
+ * 4. Điện thờ Tổ Sư Bồ Đề Đạt Ma dát vàng, đôi hạc ngự quy, đại lư đồng & hoành phi "VẠN ĐỨC TÔN TỔ"
+ * 5. Vườn thiền sỏi trắng gợn sóng (Zen Gravel) & đèn lồng đá hoa sen
+ */
+function createHauDienAncestralHallStructure(
+  materials: BackCourtyardEnsembleMaterials,
+  nightLightsRef: React.MutableRefObject<THREE.PointLight[]>
+): THREE.Group {
+  const hauDienGroup = new THREE.Group();
+  hauDienGroup.position.set(0, 0, 13.0); // World coordinates: X = 0, Z = -37.0
+
+  const { matStoneGrey, matRoofTile, matWoodLim } = materials;
+  const matLotusPlinth = materials.matLotusPlinth || matStoneGrey;
+  const matBronze = materials.matBronze || new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.45, metalness: 0.6 });
+  const matGoldGilt = materials.matGold || new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xb45309, emissiveIntensity: 0.35, roughness: 0.25, metalness: 0.85 });
+  const matLacqueredRed = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.35, metalness: 0.1 });
+  const matBodhidharmaRobe = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.65 });
+  const matVelvetCushion = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.8 });
+  const matZenGravel = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.95 });
+
+  // 1. GRANITE PODIUM & TILED/TIMBER FLOOR
+  // Width 17.2m (X: -8.6 to 8.6), Depth 7.4m (Z_local: -3.7 to 3.7), Elevation 0.58m
+  const podiumBase = new THREE.Mesh(
+    new THREE.BoxGeometry(17.2, 0.58, 7.4),
+    matStoneGrey
+  );
+  podiumBase.position.set(0, 0.29, 0);
+  podiumBase.receiveShadow = true;
+  hauDienGroup.add(podiumBase);
+
+  const podiumFloor = new THREE.Mesh(
+    new THREE.BoxGeometry(16.8, 0.05, 7.0),
+    matWoodLim
+  );
+  podiumFloor.position.set(0, 0.59, 0);
+  podiumFloor.receiveShadow = true;
+  hauDienGroup.add(podiumFloor);
+
+  // 3-tier Front Dragon Steps (facing South toward Main Hall rear, Z_local = 3.7 to 4.9)
+  for (let s = 0; s < 3; s++) {
+    const step = new THREE.Mesh(
+      new THREE.BoxGeometry(5.2, 0.15, 0.42),
+      matStoneGrey
+    );
+    step.position.set(0, 0.15 * s + 0.075, 3.7 + (2 - s) * 0.4);
+    step.receiveShadow = true;
+    hauDienGroup.add(step);
+  }
+
+  // Stone cloud balustrades with lotus posts along sides
+  const westBal = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.55, 6.8), matStoneGrey);
+  westBal.position.set(-8.45, 0.85, 0);
+  hauDienGroup.add(westBal);
+
+  const eastBal = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.55, 6.8), matStoneGrey);
+  eastBal.position.set(8.45, 0.85, 0);
+  hauDienGroup.add(eastBal);
+
+  // Front Balustrade Wings (leaving 5.4m central portal open for steps)
+  const southBalL = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.55, 0.3), matStoneGrey);
+  southBalL.position.set(-5.5, 0.85, 3.55);
+  hauDienGroup.add(southBalL);
+
+  const southBalR = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.55, 0.3), matStoneGrey);
+  southBalR.position.set(5.5, 0.85, 3.55);
+  hauDienGroup.add(southBalR);
+
+  // Rear 3-tier Steps & Balustrade Wings
+  for (let s = 0; s < 3; s++) {
+    const step = new THREE.Mesh(
+      new THREE.BoxGeometry(4.2, 0.15, 0.42),
+      matStoneGrey
+    );
+    step.position.set(0, 0.15 * s + 0.075, -3.7 - (2 - s) * 0.4);
+    step.receiveShadow = true;
+    hauDienGroup.add(step);
+  }
+  const northBalL = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.55, 0.3), matStoneGrey);
+  northBalL.position.set(-5.2, 0.85, -3.55);
+  hauDienGroup.add(northBalL);
+
+  const northBalR = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.55, 0.3), matStoneGrey);
+  northBalR.position.set(5.2, 0.85, -3.55);
+  hauDienGroup.add(northBalR);
+
+  // 2. 5-BAY TIMBER FRAME (12 Lim Wood Pillars with Lotus Plinths)
+  const colXs = [-6.8, -4.1, -1.4, 1.4, 4.1, 6.8];
+  const colZs = [-2.6, 2.6];
+  for (const cx of colXs) {
+    for (const cz of colZs) {
+      // Plinth
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 0.22, 12), matLotusPlinth);
+      plinth.position.set(cx, 0.69, cz);
+      plinth.receiveShadow = true;
+      hauDienGroup.add(plinth);
+
+      // Lim Wood Pillar
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, 4.5, 12), matWoodLim);
+      col.position.set(cx, 3.05, cz);
+      col.castShadow = true;
+      hauDienGroup.add(col);
+
+      // Bracket
+      const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.22, 0.68), matWoodLim);
+      bracket.position.set(cx, 5.35, cz);
+      hauDienGroup.add(bracket);
+    }
+  }
+
+  // Crossbeams & Tie Beams
+  const frontTieBeam = new THREE.Mesh(new THREE.BoxGeometry(14.8, 0.32, 0.32), matWoodLim);
+  frontTieBeam.position.set(0, 5.25, 2.6);
+  hauDienGroup.add(frontTieBeam);
+
+  const backTieBeam = new THREE.Mesh(new THREE.BoxGeometry(14.8, 0.32, 0.32), matWoodLim);
+  backTieBeam.position.set(0, 5.25, -2.6);
+  hauDienGroup.add(backTieBeam);
+
+  for (const cx of colXs) {
+    const depthBeam = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.32, 5.3), matWoodLim);
+    depthBeam.position.set(cx, 5.3, 0);
+    hauDienGroup.add(depthBeam);
+  }
+
+  // 3. WALLS & PARTITIONS
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(14.2, 4.4, 0.28), matWoodLim);
+  backWall.position.set(0, 3.0, -2.6);
+  hauDienGroup.add(backWall);
+
+  const westWall = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.4, 5.2), matWoodLim);
+  westWall.position.set(-6.8, 3.0, 0);
+  hauDienGroup.add(westWall);
+
+  const eastWall = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.4, 5.2), matWoodLim);
+  eastWall.position.set(6.8, 3.0, 0);
+  hauDienGroup.add(eastWall);
+
+  // Decorative Carved Lattice Transoms on Front (above open doors)
+  for (let i = 0; i < colXs.length - 1; i++) {
+    const bayCenterX = (colXs[i] + colXs[i + 1]) / 2;
+    const transom = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.85, 0.12), matWoodLim);
+    transom.position.set(bayCenterX, 4.65, 2.6);
+    hauDienGroup.add(transom);
+  }
+
+  // 4. CURVED GLAZED TILED ROOF
+  const roof = createStylizedCurvedRoof(18.5, 8.8, matRoofTile);
+  roof.position.set(0, 5.4, 0);
+  hauDienGroup.add(roof);
+
+  // Ridge Ornaments: Flaming Jewel at center ridge
+  const jewelCalabash = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.12, 0.28, 0.9, 8),
+    matGoldGilt
+  );
+  jewelCalabash.position.set(0, 8.2, 0);
+  hauDienGroup.add(jewelCalabash);
+
+  const flamingDisc = new THREE.Mesh(
+    new THREE.SphereGeometry(0.26, 8, 8),
+    matGoldGilt
+  );
+  flamingDisc.position.set(0, 8.7, 0);
+  hauDienGroup.add(flamingDisc);
+
+  // 5. INTERNAL PATRIARCH SANCTUARY (ĐIỆN THỜ TỔ SƯ BỒ ĐỀ ĐẠT MA)
+  const altarGroup = new THREE.Group();
+  altarGroup.position.set(0, 0.58, -1.8);
+
+  // Grand carved Altar Table
+  const altarBase = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.85, 1.4), matWoodLim);
+  altarBase.position.set(0, 0.425, 0);
+  altarBase.castShadow = true;
+  altarGroup.add(altarBase);
+
+  // Gold Trim Runner
+  const altarTrim = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.08, 1.45), matGoldGilt);
+  altarTrim.position.set(0, 0.86, 0);
+  altarGroup.add(altarTrim);
+
+  // Zen Patriarch Bodhidharma Statue (Tổ Sư Bồ Đề Đạt Ma)
+  const statueGroup = new THREE.Group();
+  statueGroup.position.set(0, 0.9, -0.15);
+
+  const lotusBase = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.75, 0.22, 16), matGoldGilt);
+  lotusBase.position.set(0, 0.11, 0);
+  statueGroup.add(lotusBase);
+
+  const robeBody = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, 1.05, 12), matBodhidharmaRobe);
+  robeBody.position.set(0, 0.72, 0);
+  robeBody.castShadow = true;
+  statueGroup.add(robeBody);
+
+  const monkHead = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), matBronze);
+  monkHead.position.set(0, 1.35, 0.05);
+  statueGroup.add(monkHead);
+
+  const beard = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.08, 0.35, 8), matBronze);
+  beard.position.set(0, 1.15, 0.2);
+  beard.rotation.x = 0.3;
+  statueGroup.add(beard);
+
+  const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.6, 8), matGoldGilt);
+  staff.position.set(0.42, 0.85, 0.18);
+  staff.rotation.z = -0.15;
+  statueGroup.add(staff);
+
+  const halo = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.03, 24), matGoldGilt);
+  halo.position.set(0, 1.45, -0.12);
+  halo.rotation.x = Math.PI / 2;
+  statueGroup.add(halo);
+
+  altarGroup.add(statueGroup);
+
+  // Pair of Bronze Cranes on Turtles (Hạc Ngự Quy)
+  [-2.2, 2.2].forEach((craneX) => {
+    const craneGroup = new THREE.Group();
+    craneGroup.position.set(craneX, 0, 0.1);
+
+    const turtle = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.42, 0.16, 8), matBronze);
+    turtle.position.set(0, 0.08, 0);
+    craneGroup.add(turtle);
+
+    const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 6), matBronze);
+    legL.position.set(-0.08, 0.48, 0);
+    craneGroup.add(legL);
+
+    const legR = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 6), matBronze);
+    legR.position.set(0.08, 0.48, 0);
+    craneGroup.add(legR);
+
+    const craneBody = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), matBronze);
+    craneBody.position.set(0, 0.88, 0);
+    craneGroup.add(craneBody);
+
+    const craneNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.6, 8), matBronze);
+    craneNeck.position.set(0, 1.2, 0.08);
+    craneNeck.rotation.x = 0.2;
+    craneGroup.add(craneNeck);
+
+    const lotusInBeak = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), matGoldGilt);
+    lotusInBeak.position.set(0, 1.55, 0.18);
+    craneGroup.add(lotusInBeak);
+
+    altarGroup.add(craneGroup);
+  });
+
+  // Grand Bronze Tripod Incense Burner (Lư Hương Đồng Tam Bảo)
+  const burnerGroup = new THREE.Group();
+  burnerGroup.position.set(0, 0, 1.1);
+
+  const burnerBody = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.38, 0.55, 16), matBronze);
+  burnerBody.position.set(0, 0.45, 0);
+  burnerGroup.add(burnerBody);
+
+  const burnerLid = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.32, 16), matBronze);
+  burnerLid.position.set(0, 0.85, 0);
+  burnerGroup.add(burnerLid);
+
+  const lionKnob = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), matGoldGilt);
+  lionKnob.position.set(0, 1.05, 0);
+  burnerGroup.add(lionKnob);
+
+  // Incense smoke
+  const burnerSmokeGeo = new THREE.BufferGeometry();
+  const smokePos = new Float32Array(18 * 3);
+  for (let s = 0; s < 18; s++) {
+    smokePos[s * 3] = (Math.random() - 0.5) * 0.2;
+    smokePos[s * 3 + 1] = 1.1 + Math.random() * 0.9;
+    smokePos[s * 3 + 2] = (Math.random() - 0.5) * 0.2;
+  }
+  burnerSmokeGeo.setAttribute('position', new THREE.BufferAttribute(smokePos, 3));
+  const burnerSmoke = new THREE.Points(
+    burnerSmokeGeo,
+    new THREE.PointsMaterial({
+      color: 0xfef08a,
+      size: 0.8,
+      transparent: true,
+      opacity: 0.35,
+    })
+  );
+  burnerGroup.add(burnerSmoke);
+
+  altarGroup.add(burnerGroup);
+
+  // Calligraphy Horizontal Plaque (Hoành Phi: "VẠN ĐỨC TÔN TỔ")
+  const hoanhPhi = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.9, 0.08), matLacqueredRed);
+  hoanhPhi.position.set(0, 4.2, -0.6);
+  const hoanhPhiBorder = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.98, 0.06), matGoldGilt);
+  hoanhPhiBorder.position.set(0, 4.2, -0.62);
+  altarGroup.add(hoanhPhi);
+  altarGroup.add(hoanhPhiBorder);
+
+  // 4 Red Velvet Meditation Cushions
+  [-1.6, -0.55, 0.55, 1.6].forEach((cx) => {
+    const cushion = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.4, 0.12, 16), matVelvetCushion);
+    cushion.position.set(cx, 0.06, 2.0);
+    altarGroup.add(cushion);
+  });
+
+  hauDienGroup.add(altarGroup);
+
+  // Front Entrance Plaque ("HẬU ĐIỆN • NHÀ TỔ")
+  const frontPlaque = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.75, 0.08), matLacqueredRed);
+  frontPlaque.position.set(0, 4.8, 2.7);
+  const frontPlaqueBorder = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.82, 0.06), matGoldGilt);
+  frontPlaqueBorder.position.set(0, 4.8, 2.68);
+  hauDienGroup.add(frontPlaque);
+  hauDienGroup.add(frontPlaqueBorder);
+
+  // Front Stone Lanterns flanking steps
+  [-3.2, 3.2].forEach((lx) => {
+    const lantern = createStylizedStoneLantern(matStoneGrey);
+    lantern.position.set(lx, 0.42, 4.2);
+    hauDienGroup.add(lantern);
+
+    const light = new THREE.PointLight(0xf59e0b, 0.6, 5.0);
+    light.position.set(lx, 1.8, 4.2);
+    nightLightsRef.current.push(light);
+    hauDienGroup.add(light);
+  });
+
+  // 6. ZEN GRAVEL GARDENS & PATHWAYS (Sân Vườn Thiền Sỏi Trắng & Bonsai)
+  // West Zen Garden (X: -13.0)
+  const westZenGravel = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.06, 6.4), matZenGravel);
+  westZenGravel.position.set(-13.0, 0.22, 0);
+  westZenGravel.receiveShadow = true;
+  hauDienGroup.add(westZenGravel);
+
+  const westZenBonsai = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.38, 0.4, 8), matStoneGrey);
+  westZenBonsai.position.set(-13.0, 0.45, 0);
+  hauDienGroup.add(westZenBonsai);
+
+  // East Zen Garden (X: 13.0)
+  const eastZenGravel = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.06, 6.4), matZenGravel);
+  eastZenGravel.position.set(13.0, 0.22, 0);
+  eastZenGravel.receiveShadow = true;
+  hauDienGroup.add(eastZenGravel);
+
+  const eastZenBonsai = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.38, 0.4, 8), matStoneGrey);
+  eastZenBonsai.position.set(13.0, 0.45, 0);
+  hauDienGroup.add(eastZenBonsai);
+
+  return hauDienGroup;
 }
 

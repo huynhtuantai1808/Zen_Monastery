@@ -13,6 +13,139 @@ export interface NavNode {
   neighbors: string[];
 }
 
+const _clampedTargetResult = { x: 0, z: 0 };
+
+/**
+ * Checks if a 2D point (x, z) is inside or too close to any monastery obstacle at current elevation.
+ */
+export function isPointObstructed(
+  px: number,
+  pz: number,
+  bodyRadius: number = MONK_COLLISION_RADIUS + 0.10,
+  currentY: number = 0.42
+): boolean {
+  for (let i = 0; i < MONASTERY_OBSTACLES.length; i++) {
+    const obs = MONASTERY_OBSTACLES[i];
+    // Relaxed vertical tolerance to prevent stair elevation gaps
+    if (obs.minY !== undefined && currentY < obs.minY - 0.8) continue;
+    if (obs.maxY !== undefined && currentY > obs.maxY + 1.2) continue;
+
+    if (obs.type === 'circle') {
+      const d = Math.hypot(px - obs.x, pz - obs.z);
+      if (d < obs.r + bodyRadius) return true;
+    } else if (obs.type === 'box') {
+      if (
+        px > obs.minX - bodyRadius &&
+        px < obs.maxX + bodyRadius &&
+        pz > obs.minZ - bodyRadius &&
+        pz < obs.maxZ + bodyRadius
+      ) {
+        return true;
+      }
+    }
+  }
+
+  // Strict pond boundaries check
+  if (px <= -12.0 && px >= -41.0 && pz >= 21.5 && pz <= 50.5) {
+    if (px < -23.6) return true;
+    if (!(pz >= 34.0 && pz <= 38.0 && px >= -18.5)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Projects a target destination (targetX, targetZ) onto a legal walkable surface if obstructed.
+ * Steps backwards along the ray towards (startX, startZ) to find safe clearance.
+ * Uses persistent `out` object for Zero-Allocation in 60fps frame loop.
+ */
+export function clampNavTargetToWalkable(
+  targetX: number,
+  targetZ: number,
+  startX: number,
+  startZ: number,
+  bodyRadius: number = MONK_COLLISION_RADIUS + 0.10,
+  currentY: number = 0.42,
+  out: { x: number; z: number } = _clampedTargetResult
+): { x: number; z: number } {
+  out.x = targetX;
+  out.z = targetZ;
+
+  if (!isPointObstructed(out.x, out.z, bodyRadius, currentY)) {
+    return out;
+  }
+
+  // 1. Raycast projection backwards from target towards start
+  const dirX = startX - targetX;
+  const dirZ = startZ - targetZ;
+  const dist = Math.hypot(dirX, dirZ);
+
+  if (dist > 0.001) {
+    const stepSize = 0.20;
+    const steps = Math.min(60, Math.ceil(dist / stepSize));
+    const stepX = (dirX / dist) * stepSize;
+    const stepZ = (dirZ / dist) * stepSize;
+
+    let probeX = targetX;
+    let probeZ = targetZ;
+
+    for (let s = 1; s <= steps; s++) {
+      probeX += stepX;
+      probeZ += stepZ;
+      if (!isPointObstructed(probeX, probeZ, bodyRadius, currentY)) {
+        out.x = probeX;
+        out.z = probeZ;
+        return out;
+      }
+    }
+  }
+
+  // 2. Fallback: Eject along obstacle normals (relaxation)
+  for (let iter = 0; iter < 4; iter++) {
+    for (let i = 0; i < MONASTERY_OBSTACLES.length; i++) {
+      const obs = MONASTERY_OBSTACLES[i];
+      if (obs.minY !== undefined && currentY < obs.minY - 0.8) continue;
+      if (obs.maxY !== undefined && currentY > obs.maxY + 1.2) continue;
+
+      if (obs.type === 'circle') {
+        const dx = out.x - obs.x;
+        const dz = out.z - obs.z;
+        const d = Math.hypot(dx, dz);
+        const minDist = obs.r + bodyRadius + 0.05;
+        if (d < minDist) {
+          if (d > 0.0001) {
+            out.x += (dx / d) * (minDist - d);
+            out.z += (dz / d) * (minDist - d);
+          } else {
+            out.z += minDist;
+          }
+        }
+      } else if (obs.type === 'box') {
+        const expMinX = obs.minX - bodyRadius - 0.05;
+        const expMaxX = obs.maxX + bodyRadius + 0.05;
+        const expMinZ = obs.minZ - bodyRadius - 0.05;
+        const expMaxZ = obs.maxZ + bodyRadius + 0.05;
+
+        if (out.x > expMinX && out.x < expMaxX && out.z > expMinZ && out.z < expMaxZ) {
+          const dLeft = out.x - expMinX;
+          const dRight = expMaxX - out.x;
+          const dBack = out.z - expMinZ;
+          const dFront = expMaxZ - out.z;
+          const minD = Math.min(dLeft, dRight, dBack, dFront);
+          if (minD === dLeft) out.x = expMinX;
+          else if (minD === dRight) out.x = expMaxX;
+          else if (minD === dBack) out.z = expMinZ;
+          else out.z = expMaxZ;
+        }
+      }
+    }
+  }
+
+  return out;
+}
+
 /**
  * Checks if a straight line segment from (x1, z1) to (x2, z2) has an unobstructed line of sight,
  * accounting for monk collision radius against all monastery obstacles.
@@ -22,7 +155,7 @@ export function hasLineOfSight(
   z1: number,
   x2: number,
   z2: number,
-  bodyRadius: number = MONK_COLLISION_RADIUS + 0.05,
+  bodyRadius: number = MONK_COLLISION_RADIUS + 0.10, // 0.48m clearance
   currentY: number = 0.42
 ): boolean {
   const dx = x2 - x1;
@@ -32,8 +165,8 @@ export function hasLineOfSight(
 
   for (let i = 0; i < MONASTERY_OBSTACLES.length; i++) {
     const obs = MONASTERY_OBSTACLES[i];
-    if (obs.minY !== undefined && currentY < obs.minY) continue;
-    if (obs.maxY !== undefined && currentY > obs.maxY) continue;
+    if (obs.minY !== undefined && currentY < obs.minY - 0.8) continue;
+    if (obs.maxY !== undefined && currentY > obs.maxY + 1.2) continue;
 
     if (obs.type === 'circle') {
       const cx = obs.x;
@@ -225,7 +358,13 @@ export const NAV_NODES: Record<string, NavNode> = {
     id: 'library_front',
     x: 21.5,
     z: 13,
-    neighbors: ['east_corridor_mid'],
+    neighbors: ['east_corridor_mid', 'library_desk'],
+  },
+  library_desk: {
+    id: 'library_desk',
+    x: 22.4,
+    z: 13,
+    neighbors: ['library_front'],
   },
 
   // Hành lang Đông Chánh Điện (Vòng qua Bảo Tháp ra Hậu Viện)
@@ -277,7 +416,19 @@ export const NAV_NODES: Record<string, NavNode> = {
     id: 'back_terrace_center',
     x: 0,
     z: -26.0,
-    neighbors: ['back_terrace_west', 'back_terrace_east', 'back_avenue_south'],
+    neighbors: ['back_terrace_west', 'back_terrace_east', 'back_avenue_south', 'hau_dien_front'],
+  },
+  hau_dien_front: {
+    id: 'hau_dien_front',
+    x: 0,
+    z: -32.5,
+    neighbors: ['back_terrace_center', 'back_avenue_south', 'hau_dien_interior'],
+  },
+  hau_dien_interior: {
+    id: 'hau_dien_interior',
+    x: 0,
+    z: -36.2,
+    neighbors: ['hau_dien_front', 'back_avenue_south'],
   },
   back_avenue_south: {
     id: 'back_avenue_south',
@@ -291,6 +442,8 @@ export const NAV_NODES: Record<string, NavNode> = {
       'bamboo_walk_east',
       'back_terrace_center',
       'wood_shed_lane',
+      'hau_dien_front',
+      'hau_dien_interior',
     ],
   },
   back_avenue_mid: {
@@ -417,7 +570,7 @@ export function findSmartPath(
   currentY: number = 0.42
 ): NavPoint[] {
   // 1. Direct path check: If there's clear line of sight, walk directly!
-  if (hasLineOfSight(startX, startZ, goalX, goalZ, MONK_COLLISION_RADIUS + 0.05, currentY)) {
+  if (hasLineOfSight(startX, startZ, goalX, goalZ, MONK_COLLISION_RADIUS + 0.10, currentY)) {
     return [{ x: goalX, z: goalZ }];
   }
 
@@ -438,7 +591,7 @@ export function findSmartPath(
       fallbackStartDist = dStart;
       fallbackStartNode = id;
     }
-    if (hasLineOfSight(startX, startZ, node.x, node.z, MONK_COLLISION_RADIUS + 0.05, currentY)) {
+    if (hasLineOfSight(startX, startZ, node.x, node.z, MONK_COLLISION_RADIUS + 0.10, currentY)) {
       if (dStart < bestStartDist) {
         bestStartDist = dStart;
         bestStartNode = id;
@@ -450,7 +603,7 @@ export function findSmartPath(
       fallbackGoalDist = dGoal;
       fallbackGoalNode = id;
     }
-    if (hasLineOfSight(node.x, node.z, goalX, goalZ, MONK_COLLISION_RADIUS + 0.05, currentY)) {
+    if (hasLineOfSight(node.x, node.z, goalX, goalZ, MONK_COLLISION_RADIUS + 0.10, currentY)) {
       if (dGoal < bestGoalDist) {
         bestGoalDist = dGoal;
         bestGoalNode = id;
@@ -573,7 +726,7 @@ export function findSmartPath(
     let furthestIdx = currentIdx;
     for (let j = rawWaypoints.length - 1; j >= currentIdx; j--) {
       const candidate = rawWaypoints[j];
-      if (hasLineOfSight(currX, currZ, candidate.x, candidate.z, MONK_COLLISION_RADIUS + 0.05, currentY)) {
+      if (hasLineOfSight(currX, currZ, candidate.x, candidate.z, MONK_COLLISION_RADIUS + 0.10, currentY)) {
         furthestIdx = j;
         break;
       }

@@ -159,50 +159,50 @@ export const MONASTERY_OBSTACLES: MonasteryObstacle[] = [
 
   // 5. Hồ Sen Linh Chiểu & Chùa Một Cột (Zone 5 at Center X: -26, Z: 36)
   // Toàn bộ nửa Tây hồ sen & thân điện thờ Chùa Một Cột (ngăn tuyệt đối đi xuyên chùa ra sau hồ)
-  { type: 'box', minX: -41.0, maxX: -23.6, minZ: 21.5, maxZ: 50.5, name: 'Lotus Pond West & Pagoda Shrine Barrier' },
+  { type: 'box', minX: -41.5, maxX: -23.5, minZ: 21.0, maxZ: 51.0, name: 'Lotus Pond West & Pagoda Shrine Barrier' },
   // Cột đá Chùa Một Cột uy nghiêm
-  { type: 'circle', x: -30.05, z: 36.0, r: 1.5, name: 'One Pillar Pagoda Stone Column' },
+  { type: 'circle', x: -30.05, z: 36.0, r: 1.6, name: 'One Pillar Pagoda Stone Column' },
 
   // Lòng hồ sen nước sâu phía Bắc cầu Đông (Z: 21.5 đến 34.4)
-  { type: 'box', minX: -23.8, maxX: -11.8, minZ: 21.5, maxZ: 34.4, maxY: 3.0, name: 'Lotus Pond Basin North' },
+  { type: 'box', minX: -24.0, maxX: -11.6, minZ: 21.0, maxZ: 34.4, name: 'Lotus Pond Basin North' },
   // Lòng hồ sen nước sâu phía Nam cầu Đông (Z: 37.6 đến 50.5)
-  { type: 'box', minX: -23.8, maxX: -11.8, minZ: 37.6, maxZ: 50.5, maxY: 3.0, name: 'Lotus Pond Basin South' },
+  { type: 'box', minX: -24.0, maxX: -11.6, minZ: 37.6, maxZ: 51.0, name: 'Lotus Pond Basin South' },
 
   // Lan can đá búp sen dọc 2 bên cầu hoa sen phía Đông (X: -18.5 đến -11.5)
-  { type: 'box', minX: -18.5, maxX: -11.5, minZ: 37.4, maxZ: 38.6, name: 'East Bridge Railing North' },
-  { type: 'box', minX: -18.5, maxX: -11.5, minZ: 33.4, maxZ: 34.6, name: 'East Bridge Railing South' },
+  { type: 'box', minX: -18.8, maxX: -11.2, minZ: 37.3, maxZ: 38.8, name: 'East Bridge Railing North' },
+  { type: 'box', minX: -18.8, maxX: -11.2, minZ: 33.2, maxZ: 34.7, name: 'East Bridge Railing South' },
   // Lan can hai bên bậc thang rồng đá bước lên chùa (X: -23.8 đến -18.5)
-  { type: 'box', minX: -23.8, maxX: -18.5, minZ: 37.0, maxZ: 38.0, name: 'Stairs Dragon Railing North' },
-  { type: 'box', minX: -23.8, maxX: -18.5, minZ: 34.0, maxZ: 35.0, name: 'Stairs Dragon Railing South' },
+  { type: 'box', minX: -24.0, maxX: -18.2, minZ: 36.9, maxZ: 38.2, name: 'Stairs Dragon Railing North' },
+  { type: 'box', minX: -24.0, maxX: -18.2, minZ: 33.8, maxZ: 35.1, name: 'Stairs Dragon Railing South' },
   // Án thờ & lư hương đá dâng hương tại đầu cầu phía Đông (hướng sân chùa)
-  { type: 'circle', x: -11.2, z: 38.8, r: 0.85, name: 'East Lotus Pond Incense Altar Base' },
+  { type: 'circle', x: -11.2, z: 38.8, r: 0.95, name: 'East Lotus Pond Incense Altar Base' },
 
   // Bờ kè đá chu vi bao bọc hồ sen (Tây, Bắc, Nam đóng kín; Đông mở cổng vào cầu)
-  { type: 'box', minX: -41.0, maxX: -38.5, minZ: 21.5, maxZ: 50.5, name: 'Lotus Pond Outer Wall West' },
-  { type: 'box', minX: -41.0, maxX: -11.5, minZ: 21.5, maxZ: 23.2, name: 'Lotus Pond Outer Wall North' },
-  { type: 'box', minX: -41.0, maxX: -11.5, minZ: 48.8, maxZ: 50.5, name: 'Lotus Pond Outer Wall South' },
+  { type: 'box', minX: -41.5, maxX: -38.2, minZ: 21.0, maxZ: 51.0, name: 'Lotus Pond Outer Wall West' },
+  { type: 'box', minX: -41.5, maxX: -11.2, minZ: 21.0, maxZ: 23.4, name: 'Lotus Pond Outer Wall North' },
+  { type: 'box', minX: -41.5, maxX: -11.2, minZ: 48.6, maxZ: 51.0, name: 'Lotus Pond Outer Wall South' },
   // Bờ kè phía Đông (chừa cổng mở thông thủy ở giữa: Z in [34.4, 37.6])
-  { type: 'box', minX: -13.2, maxX: -11.5, minZ: 21.5, maxZ: 34.4, name: 'Lotus Pond Outer Wall East North' },
-  { type: 'box', minX: -13.2, maxX: -11.5, minZ: 37.6, maxZ: 50.5, name: 'Lotus Pond Outer Wall East South' },
+  { type: 'box', minX: -13.5, maxX: -11.2, minZ: 21.0, maxZ: 34.4, name: 'Lotus Pond Outer Wall East North' },
+  { type: 'box', minX: -13.5, maxX: -11.2, minZ: 37.6, maxZ: 51.0, name: 'Lotus Pond Outer Wall East South' },
 
   // 5.5. Quán Âm Đại Điện & Quảng Trường Hành Hương (Zone 12 at Center X: 33.0, Z: 42.0)
-  // Khối đài sen ngũ cấp & Hồ non bộ Quán Thế Âm Bồ Tát (bán kính r = 4.8m tại X = 33.0, Z = 45.5)
-  { type: 'circle', x: 33.0, z: 45.5, r: 4.8, minY: 1.45, name: 'Guanyin Lotus Dais & Rockery Pool' },
+  // Khối đài sen ngũ cấp & Hồ non bộ Quán Thế Âm Bồ Tát (bán kính r = 4.85m tại X = 33.0, Z = 45.5)
+  { type: 'circle', x: 33.0, z: 45.5, r: 4.85, name: 'Guanyin Lotus Dais & Rockery Pool' },
   // Bàn hương án cẩm thạch trắng trực diện trước tượng (Z = 40.8)
-  { type: 'box', minX: 30.8, maxX: 35.2, minZ: 40.1, maxZ: 41.5, minY: 1.45, name: 'Guanyin Altar Table' },
+  { type: 'box', minX: 30.6, maxX: 35.4, minZ: 40.0, maxZ: 41.6, name: 'Guanyin Altar Table' },
   // Đại lư hương đồng tam bảo (Z = 39.2)
-  { type: 'circle', x: 33.0, z: 39.2, r: 0.9, minY: 1.45, name: 'Guanyin Bronze Burner' },
+  { type: 'circle', x: 33.0, z: 39.2, r: 0.95, name: 'Guanyin Bronze Burner' },
   // Bàn phát nhang trầm bên Tây-Bắc sảnh (X = 25.5, Z = 39.5)
-  { type: 'box', minX: 24.5, maxX: 26.5, minZ: 39.0, maxZ: 40.0, minY: 1.45, name: 'Guanyin Incense Desk' },
+  { type: 'box', minX: 24.3, maxX: 26.7, minZ: 38.8, maxZ: 40.2, name: 'Guanyin Incense Desk' },
   // Lan can đá cẩm thạch bao quanh đài sảnh tôn cao 26m x 26m (Tâm 33, 42 -> X in [20, 46], Z in [29, 55])
-  { type: 'box', minX: 20.0, maxX: 46.0, minZ: 54.5, maxZ: 55.3, minY: 1.45, name: 'Guanyin Plaza Railing North' },
-  { type: 'box', minX: 45.5, maxX: 46.3, minZ: 29.0, maxZ: 55.0, minY: 1.45, name: 'Guanyin Plaza Railing East' },
+  { type: 'box', minX: 19.8, maxX: 46.2, minZ: 54.4, maxZ: 55.4, name: 'Guanyin Plaza Railing North' },
+  { type: 'box', minX: 45.4, maxX: 46.4, minZ: 28.8, maxZ: 55.2, name: 'Guanyin Plaza Railing East' },
   // Lan can phía Tây chừa lối bậc tam cấp 8m ở giữa Z in [38.0, 46.0]
-  { type: 'box', minX: 19.7, maxX: 20.5, minZ: 46.0, maxZ: 55.0, minY: 1.45, name: 'Guanyin Plaza Railing West North' },
-  { type: 'box', minX: 19.7, maxX: 20.5, minZ: 29.0, maxZ: 38.0, minY: 1.45, name: 'Guanyin Plaza Railing West South' },
+  { type: 'box', minX: 19.6, maxX: 20.6, minZ: 46.0, maxZ: 55.2, name: 'Guanyin Plaza Railing West North' },
+  { type: 'box', minX: 19.6, maxX: 20.6, minZ: 28.8, maxZ: 38.0, name: 'Guanyin Plaza Railing West South' },
   // Lan can phía Nam chừa lối bậc tam cấp 8m ở giữa X in [29.0, 37.0]
-  { type: 'box', minX: 20.0, maxX: 29.0, minZ: 28.7, maxZ: 29.5, minY: 1.45, name: 'Guanyin Plaza Railing South West' },
-  { type: 'box', minX: 37.0, maxX: 46.0, minZ: 28.7, maxZ: 29.5, minY: 1.45, name: 'Guanyin Plaza Railing South East' },
+  { type: 'box', minX: 19.8, maxX: 29.0, minZ: 28.6, maxZ: 29.6, name: 'Guanyin Plaza Railing South West' },
+  { type: 'box', minX: 37.0, maxX: 46.2, minZ: 28.6, maxZ: 29.6, name: 'Guanyin Plaza Railing South East' },
 
   // 6. Dãy Hành Lang Cột Gỗ Lim (Zone 6 Corridor at X: 15 to 21, Z: -3 to 30)
   // East wall boundary behind the open corridor
@@ -271,11 +271,12 @@ export const MONASTERY_OBSTACLES: MonasteryObstacle[] = [
   { type: 'circle', x: -28.0, z: 10.5, r: 0.6, name: 'Tea Pillar SW' },
   { type: 'circle', x: -20.0, z: 10.5, r: 0.6, name: 'Tea Pillar SE' },
 
-  // 9. Tàng Kinh Các (Zone 9 Library at 28.5, 13)
+  // 9. Tàng Kinh Các (Zone 9 Scripture Library at 28.5, 13)
   { type: 'box', minX: 23.0, maxX: 35.0, minZ: 5.0, maxZ: 21.0, maxY: 0.58, name: 'Library Base' },
-  { type: 'box', minX: 25.7, maxX: 34.3, minZ: 8.0, maxZ: 9.0, name: 'Library Shelf 1' },
-  { type: 'box', minX: 25.7, maxX: 34.3, minZ: 12.5, maxZ: 13.5, name: 'Library Shelf 2' },
-  { type: 'box', minX: 25.7, maxX: 34.3, minZ: 17.0, maxZ: 18.0, name: 'Library Shelf 3' },
+  { type: 'box', minX: 26.5, maxX: 28.2, minZ: 9.0, maxZ: 17.0, name: 'Scripture Bookshelf East' },
+  { type: 'box', minX: 23.5, maxX: 27.5, minZ: 8.2, maxZ: 9.2, name: 'Scripture Bookshelf North' },
+  { type: 'box', minX: 23.5, maxX: 27.5, minZ: 16.8, maxZ: 17.8, name: 'Scripture Bookshelf South' },
+  { type: 'box', minX: 23.2, maxX: 24.4, minZ: 11.8, maxZ: 14.2, name: 'Sutra Reading Desk' },
 
   // 10. Hậu Viện Sơn Tự (Zone 10 Back Garden: X in [-51.5, 51.5], Z in [-58, -34])
   // 10.1. Nhà Bếp Chùa (Hương Tích Trù: X in [-21.0, -5.0], Z in [-54.5, -43.5])
@@ -339,37 +340,57 @@ export const MONASTERY_OBSTACLES: MonasteryObstacle[] = [
   // Rặng trúc chắn gió phía sau kho và tường bao Bắc
   { type: 'box', minX: -14.0, maxX: -9.5, minZ: -57.5, maxZ: -54.0, name: 'Back Bamboo Fringe West' },
   { type: 'box', minX: 16.0, maxX: 24.0, minZ: -57.5, maxZ: -54.0, name: 'Back Bamboo Fringe East' },
+
+  // 11. HẬU ĐIỆN / NHÀ TỔ (Zone 11 Grand Ancestral Hall Complex: Center X: 0, Z: -37.0)
+  // Bàn thờ Tổ Sư Bồ Đề Đạt Ma & Tôn Tượng
+  { type: 'box', minX: -2.2, maxX: 2.2, minZ: -39.4, maxZ: -37.8, name: 'Patriarch Bodhidharma Altar' },
+  // Đôi Hạc Ngự Quy hai bên bàn thờ Tổ
+  { type: 'circle', x: -2.2, z: -38.6, r: 0.55, name: 'Ancestral Crane Left' },
+  { type: 'circle', x: 2.2, z: -38.6, r: 0.55, name: 'Ancestral Crane Right' },
+  // Đại lư hương đồng tam bảo trước hương án
+  { type: 'circle', x: 0.0, z: -36.6, r: 0.65, name: 'Ancestral Bronze Burner' },
+  // Tường hậu Hậu Điện (phía Bắc: Z = -39.6)
+  { type: 'box', minX: -7.5, maxX: 7.5, minZ: -40.6, maxZ: -39.5, name: 'Hau Dien Back Wall' },
+  // Tường hồi cánh Tây
+  { type: 'box', minX: -8.6, maxX: -7.5, minZ: -40.5, maxZ: -33.5, name: 'Hau Dien West Wall' },
+  // Tường hồi cánh Đông
+  { type: 'box', minX: 7.5, maxX: 8.6, minZ: -40.5, maxZ: -33.5, name: 'Hau Dien East Wall' },
+  // Lan can đá phía Nam (chừa cửa rộng 5.2m ở giữa: X in [-2.6, 2.6])
+  { type: 'box', minX: -8.6, maxX: -2.6, minZ: -34.0, maxZ: -33.2, name: 'Hau Dien South Balustrade West' },
+  { type: 'box', minX: 2.6, maxX: 8.6, minZ: -34.0, maxZ: -33.2, name: 'Hau Dien South Balustrade East' },
+  // Hàng cột cái gỗ lim
+  { type: 'circle', x: -6.8, z: -34.4, r: 0.42, name: 'Hau Dien Pillar SW' },
+  { type: 'circle', x: -4.1, z: -34.4, r: 0.42, name: 'Hau Dien Pillar S1' },
+  { type: 'circle', x: 4.1, z: -34.4, r: 0.42, name: 'Hau Dien Pillar S2' },
+  { type: 'circle', x: 6.8, z: -34.4, r: 0.42, name: 'Hau Dien Pillar SE' },
 ];
 
 const _collisionResult: { x: number; z: number } = { x: 0, z: 0 };
 
-/**
- * Resolves character position against monastery obstacle geometry.
- * Returns the adjusted (x, z) coordinates with smooth surface sliding.
- * Uses persistent `out` object for Zero-Allocation in 60fps Game Loop.
- */
-export function resolveMonkCollision(
+function _resolveSingleMonkCollision(
   px: number,
   py: number,
   pz: number,
-  bodyRadius: number = MONK_COLLISION_RADIUS,
-  out: { x: number; z: number } = _collisionResult
+  bodyRadius: number,
+  out: { x: number; z: number }
 ): { x: number; z: number } {
   let curX = px;
   let curZ = pz;
+  const effectiveRadius = Math.max(bodyRadius, 0.48);
 
-  // 3 relaxation iterations for corner / adjacent obstacles (Zero-Tunneling)
-  for (let iteration = 0; iteration < 3; iteration++) {
+  // 4 relaxation iterations for corner / adjacent obstacles (Zero-Tunneling)
+  for (let iteration = 0; iteration < 4; iteration++) {
     for (let i = 0; i < MONASTERY_OBSTACLES.length; i++) {
       const obs = MONASTERY_OBSTACLES[i];
-      if (obs.minY !== undefined && py < obs.minY) continue;
-      if (obs.maxY !== undefined && py > obs.maxY) continue;
+      // Tolerant vertical window so stepping up/down stairs doesn't bypass collision barriers
+      if (obs.minY !== undefined && py < obs.minY - 0.8) continue;
+      if (obs.maxY !== undefined && py > obs.maxY + 1.2) continue;
 
       if (obs.type === 'circle') {
         const dx = curX - obs.x;
         const dz = curZ - obs.z;
         const dist = Math.hypot(dx, dz);
-        const minDist = obs.r + bodyRadius;
+        const minDist = obs.r + effectiveRadius;
         if (dist < minDist) {
           if (dist > 0.0001) {
             const push = minDist - dist;
@@ -385,10 +406,10 @@ export function resolveMonkCollision(
         const minZ = obs.minZ;
         const maxZ = obs.maxZ;
 
-        const expMinX = minX - bodyRadius;
-        const expMaxX = maxX + bodyRadius;
-        const expMinZ = minZ - bodyRadius;
-        const expMaxZ = maxZ + bodyRadius;
+        const expMinX = minX - effectiveRadius;
+        const expMaxX = maxX + effectiveRadius;
+        const expMinZ = minZ - effectiveRadius;
+        const expMaxZ = maxZ + effectiveRadius;
 
         if (curX > expMinX && curX < expMaxX && curZ > expMinZ && curZ < expMaxZ) {
           if (curX >= minX && curX <= maxX && curZ >= minZ && curZ <= maxZ) {
@@ -407,13 +428,13 @@ export function resolveMonkCollision(
             const cdx = curX - closestX;
             const cdz = curZ - closestZ;
             const cornerDist = Math.hypot(cdx, cdz);
-            if (cornerDist < bodyRadius) {
+            if (cornerDist < effectiveRadius) {
               if (cornerDist > 0.0001) {
-                const push = bodyRadius - cornerDist;
+                const push = effectiveRadius - cornerDist;
                 curX += (cdx / cornerDist) * push;
                 curZ += (cdz / cornerDist) * push;
               } else {
-                curX += bodyRadius;
+                curX += effectiveRadius;
               }
             }
           }
@@ -456,6 +477,39 @@ export function resolveMonkCollision(
   out.x = curX;
   out.z = curZ;
   return out;
+}
+
+/**
+ * Resolves character position against monastery obstacle geometry.
+ * Returns the adjusted (x, z) coordinates with smooth surface sliding.
+ * Features continuous sub-stepping (Δs > 0.08m) when previous coordinates are supplied.
+ * Uses persistent `out` object for Zero-Allocation in 60fps Game Loop.
+ */
+export function resolveMonkCollision(
+  px: number,
+  py: number,
+  pz: number,
+  bodyRadius: number = MONK_COLLISION_RADIUS,
+  out: { x: number; z: number } = _collisionResult,
+  prevX?: number,
+  prevZ?: number
+): { x: number; z: number } {
+  if (prevX !== undefined && prevZ !== undefined) {
+    const dispX = px - prevX;
+    const dispZ = pz - prevZ;
+    const dispDist = Math.hypot(dispX, dispZ);
+    if (dispDist > 0.08) {
+      const steps = Math.min(4, Math.ceil(dispDist / 0.08));
+      for (let s = 1; s <= steps; s++) {
+        const subX = prevX + (dispX * s) / steps;
+        const subZ = prevZ + (dispZ * s) / steps;
+        _resolveSingleMonkCollision(subX, py, subZ, bodyRadius, out);
+      }
+      return out;
+    }
+  }
+
+  return _resolveSingleMonkCollision(px, py, pz, bodyRadius, out);
 }
 
 /**
@@ -592,6 +646,16 @@ export function getTerrainFloorElevation(x: number, z: number, currentY: number 
     if (Math.hypot(x - 12.0, z - (-46.0)) <= 2.8) {
       return 0.46;
     }
+    // Hậu Điện / Nhà Tổ (Zone 11 Grand Ancestral Hall: X in [-8.6, 8.6], Z in [-40.5, -34.0])
+    if (x >= -8.6 && x <= 8.6 && z >= -40.5 && z <= -34.0) {
+      return 0.58;
+    }
+    // Bậc tam cấp trước Hậu Điện (X in [-2.8, 2.8], Z in [-34.0, -32.2])
+    if (Math.abs(x) <= 2.8 && z >= -34.0 && z <= -32.2) {
+      const t = (z - -32.2) / (-34.0 - -32.2);
+      return 0.42 + t * 0.16;
+    }
+
     // Trục đường chính lát phiến đá xanh dẫn từ Chánh Điện
     if (Math.abs(x) <= 2.2 && z >= -52.0 && z <= -34.0) {
       return 0.38;
@@ -765,18 +829,18 @@ export const TEMPLE_ZONES: TempleZoneInfo[] = [
   },
   {
     id: 'back_garden',
-    name: '11. Hậu Viện Sơn Tự',
-    subtitle: 'Hậu viện thanh tịnh • Hương Tích Trù, Kho củi, Giếng ngọc & Rừng trúc',
-    dimensions: '56 × 24 m',
-    icon: '🎋',
-    desc: 'Không gian sinh hoạt thiền môn mộc mạc: Nhà Bếp Chùa thơm ngát khói lam chiều, Nhà Kho Củi cất chứa củi khô ngăn nắp, Giếng Ngọc Cổ ngút ngàn rêu phong và Hàng Trúc Xanh rợp bóng đường dạo lát đá.',
-    pos: { x: 0.0, y: 0.42, z: -44.0 },
+    name: '11. Hậu Điện & Hậu Viện',
+    subtitle: 'Đại Điện Hậu Tổ • Điện Thờ Tổ Sư Đạt Ma, Vườn Thiền & Giếng Ngọc',
+    dimensions: '56 × 24 m • Tôn cao 0.58m',
+    icon: '🏛️',
+    desc: 'Không gian Hậu Điện uy nghiêm thờ Tổ Sư Bồ Đề Đạt Ma với đôi hạc ngự quy, hoành phi Vạn Đức Tôn Tổ, kết nối vườn thiền sỏi trắng, Nhà Bếp Hương Tích Trù và Giếng Ngọc Cổ.',
+    pos: { x: 0.0, y: 0.58, z: -37.0 },
     actionKey: 'BACK_GARDEN',
-    camera: { yaw: 0.1, pitch: -0.18, dist: 8.5, mode: 'THIRD_PERSON' },
+    camera: { yaw: 0, pitch: -0.15, dist: 9.0, mode: 'THIRD_PERSON' },
     facingAngle: Math.PI,
-    tourAction: 'STAND',
-    tourSound: 'woodfish',
-    navWaypoints: [{ x: 18, z: 0 }, { x: 23, z: -25 }, { x: 16, z: -38 }, { x: 0, z: -44 }],
+    tourAction: 'INCENSE_BOW',
+    tourSound: 'bowl',
+    navWaypoints: [{ x: 0, z: -32 }, { x: 0, z: -37 }],
   },
   {
     id: 'guanyin_hall',

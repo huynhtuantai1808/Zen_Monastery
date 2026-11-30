@@ -18,6 +18,7 @@ export interface NpcDialogueData {
   text: string;
   gatha?: string;
   dharmaTopic?: string;
+  muteVoice?: boolean;
 }
 
 export type CameraModeType = 'ISOMETRIC' | 'THIRD_PERSON' | 'ON_RAINY_DAYS';
