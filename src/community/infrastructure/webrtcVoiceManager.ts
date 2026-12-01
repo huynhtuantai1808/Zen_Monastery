@@ -1,10 +1,15 @@
 import type { VoiceMediaPort } from '../application/ports';
 import type { VoiceScope, WebRtcSignalType } from '../domain/entities';
+import {
+  shouldSendOutboundMicToPeer,
+  type OutboundVoiceRoutingPolicy,
+} from '../domain/proximityVoice';
 
 interface PeerVoiceChannel {
   pc: RTCPeerConnection;
   audioEl: HTMLAudioElement;
   gainNode: GainNode | null;
+  outboundSender: RTCRtpSender | null;
   pendingIce: RTCIceCandidateInit[];
   makingOffer: boolean;
 }
@@ -27,6 +32,11 @@ export class WebRtcVoiceManager implements VoiceMediaPort {
   private speakingTimer: number | null = null;
   private lastSpeaking = false;
   private localSessionId: string | null = null;
+  private outboundPolicy: OutboundVoiceRoutingPolicy = {
+    publicMicEnabled: false,
+    activeDirectPeerId: null,
+    isDirectCallSelfMuted: false,
+  };
 
   constructor(emitSignal: SignalEmitter, onSpeakingChange: (speaking: boolean) => void) {
     this.emitSignal = emitSignal;
@@ -56,6 +66,7 @@ export class WebRtcVoiceManager implements VoiceMediaPort {
       this.localStream.getAudioTracks().forEach((t) => {
         t.enabled = true;
       });
+      this.syncAllPeersOutboundTracks();
       return true;
     }
 
@@ -81,21 +92,67 @@ export class WebRtcVoiceManager implements VoiceMediaPort {
         this.startSpeakingMonitor();
       }
 
-      // Attach local audio track to existing peer connections & negotiate
+      // Attach local audio track strictly to peers allowed by the active outbound policy
       for (const [peerId, channel] of this.peers.entries()) {
-        const senders = channel.pc.getSenders();
-        for (const track of stream.getAudioTracks()) {
-          if (!senders.some((s) => s.track === track)) {
-            channel.pc.addTrack(track, stream);
-          }
+        if (this.syncPeerOutboundTrack(peerId, channel)) {
+          await this.negotiateIfPolite(peerId, channel);
         }
-        await this.negotiateIfPolite(peerId, channel);
       }
 
       return true;
     } catch {
       return false;
     }
+  }
+
+  public setOutboundRouting(policy: OutboundVoiceRoutingPolicy): void {
+    this.outboundPolicy = { ...policy };
+    this.syncAllPeersOutboundTracks();
+  }
+
+  private syncAllPeersOutboundTracks(): void {
+    for (const [peerId, channel] of this.peers.entries()) {
+      if (this.syncPeerOutboundTrack(peerId, channel)) {
+        void this.negotiateIfPolite(peerId, channel);
+      }
+    }
+  }
+
+  /**
+   * Aligns a peer's outbound RTCRtpSender with outboundPolicy.
+   * Returns true only when addTrack added a brand-new sender that requires SDP negotiation.
+   */
+  private syncPeerOutboundTrack(peerId: string, channel: PeerVoiceChannel): boolean {
+    const track = this.localStream?.getAudioTracks()[0] ?? null;
+    const allowed = Boolean(track && shouldSendOutboundMicToPeer(peerId, this.outboundPolicy));
+
+    if (allowed && track && this.localStream) {
+      if (channel.outboundSender) {
+        if (channel.outboundSender.track !== track) {
+          void channel.outboundSender.replaceTrack(track);
+        }
+        return false;
+      }
+      const existing = channel.pc.getSenders().find((s) => s.track === track);
+      if (existing) {
+        channel.outboundSender = existing;
+        return false;
+      }
+      channel.outboundSender = channel.pc.addTrack(track, this.localStream);
+      return true;
+    }
+
+    if (channel.outboundSender && channel.outboundSender.track !== null) {
+      void channel.outboundSender.replaceTrack(null);
+    }
+    if (track) {
+      for (const sender of channel.pc.getSenders()) {
+        if (sender.track === track) {
+          void sender.replaceTrack(null);
+        }
+      }
+    }
+    return false;
   }
 
   public disableMicrophone(): void {
@@ -172,15 +229,12 @@ export class WebRtcVoiceManager implements VoiceMediaPort {
       pc,
       audioEl,
       gainNode: null,
+      outboundSender: null,
       pendingIce: [],
       makingOffer: false,
     };
 
-    if (this.localStream) {
-      for (const track of this.localStream.getAudioTracks()) {
-        pc.addTrack(track, this.localStream);
-      }
-    }
+    this.syncPeerOutboundTrack(peerId, channel);
 
     pc.onicecandidate = (evt) => {
       if (evt.candidate) {

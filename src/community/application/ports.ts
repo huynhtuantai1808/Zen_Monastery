@@ -1,5 +1,6 @@
 import type { CharacterAppearance } from '../../types/game';
 import type { CoalescedPresenceUpdate } from '../domain/eventCoalescer';
+import type { OutboundVoiceRoutingPolicy } from '../domain/proximityVoice';
 import type {
   ChatMessage,
   CommunityConnectionState,
@@ -68,6 +69,7 @@ export interface CommunityTransportPort {
 export interface VoiceMediaPort {
   enableMicrophone(): Promise<boolean>;
   disableMicrophone(): void;
+  setOutboundRouting(policy: OutboundVoiceRoutingPolicy): void;
   syncPeers(activePeerIds: string[], localSessionId: string): void;
   handleSignal(
     fromSessionId: string,

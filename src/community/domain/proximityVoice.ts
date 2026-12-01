@@ -56,3 +56,27 @@ export function resolveVoiceAudioGain(params: ResolveVoiceGainParams): number {
   }
   return spatial;
 }
+
+export interface OutboundVoiceRoutingPolicy {
+  publicMicEnabled: boolean;
+  activeDirectPeerId: string | null;
+  isDirectCallSelfMuted: boolean;
+}
+
+/**
+ * Determines whether local microphone audio is allowed to be transmitted outbound
+ * to a given peer connection. Prevents leaking private 1-1 calls into proximity channels.
+ */
+export function shouldSendOutboundMicToPeer(
+  peerSessionId: string,
+  policy: OutboundVoiceRoutingPolicy
+): boolean {
+  if (policy.publicMicEnabled) {
+    return true;
+  }
+  return (
+    policy.activeDirectPeerId !== null &&
+    !policy.isDirectCallSelfMuted &&
+    peerSessionId === policy.activeDirectPeerId
+  );
+}

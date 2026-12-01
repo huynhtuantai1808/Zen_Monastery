@@ -10,7 +10,11 @@ import {
 } from '../domain/validators';
 import { useCommunityStore } from '../infrastructure/useCommunityStore';
 import { WebRtcVoiceManager } from '../infrastructure/webrtcVoiceManager';
-import { getOrCreateEphemeralSessionId, WsCommunityClient } from '../infrastructure/wsCommunityClient';
+import {
+  getOrCreateEphemeralSessionId,
+  touchEphemeralSessionId,
+  WsCommunityClient,
+} from '../infrastructure/wsCommunityClient';
 
 const MOVE_THROTTLE_MS = 66; // ~15Hz max transform emit rate
 const HEARTBEAT_INTERVAL_MS = 20_000;
@@ -30,6 +34,11 @@ export class CommunitySessionService {
   };
   private lastMoveEmitAt = 0;
   private heartbeatTimer: number | null = null;
+  private readonly handlePageHide = (): void => {
+    if (this.sessionId) {
+      touchEphemeralSessionId(this.sessionId);
+    }
+  };
   private started = false;
 
   constructor(transport?: CommunityTransportPort) {
@@ -82,9 +91,13 @@ export class CommunitySessionService {
     );
 
     if (typeof window !== 'undefined' && this.heartbeatTimer === null) {
+      window.addEventListener('pagehide', this.handlePageHide);
       this.heartbeatTimer = window.setInterval(() => {
-        if (this.sessionId && useCommunityStore.getState().connectionState === 'CONNECTED') {
-          this.transport.send({ type: 'heartbeat', sessionId: this.sessionId });
+        if (this.sessionId) {
+          touchEphemeralSessionId(this.sessionId);
+          if (useCommunityStore.getState().connectionState === 'CONNECTED') {
+            this.transport.send({ type: 'heartbeat', sessionId: this.sessionId });
+          }
         }
       }, HEARTBEAT_INTERVAL_MS);
     }
@@ -208,6 +221,7 @@ export class CommunitySessionService {
     const targetPlayer = store.playersById[peerSessionId];
     if (!targetPlayer) return false;
 
+    this.syncVoiceOutboundRouting();
     const micOk = await this.voiceManager.enableMicrophone();
     if (!micOk) {
       store.setToastError('Vui lòng cấp quyền Micro trên trình duyệt để bật Voice riêng.');
@@ -239,6 +253,8 @@ export class CommunitySessionService {
     const call = store.directCall;
     if (!this.sessionId || !call || call.status !== 'RINGING_IN') return false;
 
+    store.setDirectCall({ ...call, status: 'CONNECTED', isSelfMuted: false });
+    this.syncVoiceOutboundRouting();
     const micOk = await this.voiceManager.enableMicrophone();
     if (!micOk) {
       store.setToastError('Không truy cập được Micro — cuộc gọi riêng chỉ hỗ trợ khi bật mic.');
@@ -246,7 +262,6 @@ export class CommunitySessionService {
       return false;
     }
 
-    store.setDirectCall({ ...call, status: 'CONNECTED', isSelfMuted: false });
     store.openDirectChat(call.peerSessionId);
     this.transport.send({
       type: 'webrtc_signal',
@@ -302,6 +317,7 @@ export class CommunitySessionService {
     if (!call) return;
     const nextMuted = !call.isSelfMuted;
     store.setDirectCall({ ...call, isSelfMuted: nextMuted });
+    this.syncVoiceOutboundRouting();
     if (nextMuted && !store.publicMicEnabled) {
       this.voiceManager.disableMicrophone();
     } else if (!nextMuted) {
@@ -313,7 +329,18 @@ export class CommunitySessionService {
     useCommunityStore.getState().toggleMutePeer(peerSessionId);
   }
 
+  private syncVoiceOutboundRouting(): void {
+    const state = useCommunityStore.getState();
+    this.voiceManager.setOutboundRouting({
+      publicMicEnabled: state.publicMicEnabled,
+      activeDirectPeerId:
+        state.directCall?.status === 'CONNECTED' ? state.directCall.peerSessionId : null,
+      isDirectCallSelfMuted: Boolean(state.directCall?.isSelfMuted),
+    });
+  }
+
   private emitVoiceState(): void {
+    this.syncVoiceOutboundRouting();
     if (!this.sessionId || useCommunityStore.getState().connectionState !== 'CONNECTED') return;
     const state = useCommunityStore.getState();
     const activeDirectPeerId =
@@ -462,9 +489,12 @@ export class CommunitySessionService {
 
   public stop(): void {
     this.started = false;
-    if (this.heartbeatTimer !== null && typeof window !== 'undefined') {
-      window.clearInterval(this.heartbeatTimer);
-      this.heartbeatTimer = null;
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pagehide', this.handlePageHide);
+      if (this.heartbeatTimer !== null) {
+        window.clearInterval(this.heartbeatTimer);
+        this.heartbeatTimer = null;
+      }
     }
     this.voiceManager.dispose();
     this.transport.disconnect();

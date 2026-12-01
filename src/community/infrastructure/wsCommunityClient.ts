@@ -1,20 +1,72 @@
 import type { CommunityTransportPort, ClientToServerFrame, ServerToClientFrame } from '../application/ports';
 import type { CommunityConnectionState } from '../domain/entities';
-import { validateSessionId } from '../domain/validators';
+import {
+  EPHEMERAL_TOKEN_TTL_MS,
+  parseEphemeralToken,
+  serializeEphemeralToken,
+} from '../domain/ephemeralToken';
 
-const SESSION_STORAGE_KEY = 'tinh-tam-ephemeral-session-id';
+const SESSION_STORAGE_KEY = 'tinh-tam-ephemeral-session-token';
+const LEGACY_SESSION_STORAGE_KEY = 'tinh-tam-ephemeral-session-id';
+
+function readSafeStorage(storage: Storage | undefined, key: string): string | null {
+  if (!storage) return null;
+  try {
+    return storage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeSafeStorage(storage: Storage | undefined, key: string, value: string): void {
+  if (!storage) return;
+  try {
+    storage.setItem(key, value);
+  } catch {
+    // Ignore storage quota or private browsing restrictions
+  }
+}
+
+function removeSafeStorage(storage: Storage | undefined, key: string): void {
+  if (!storage) return;
+  try {
+    storage.removeItem(key);
+  } catch {
+    // Ignore storage restrictions
+  }
+}
 
 /**
- * Generates or reuses a strictly random ephemeral browser-tab session ID.
- * Stored ONLY in sessionStorage so refreshing within 10 minutes reconnects seamlessly
- * without retaining any personal account or persistent profile information.
+ * Persists or refreshes the anonymous ephemeral session token timestamp so the 10-minute
+ * expiration window begins strictly when the player closes the web app.
  */
-export function getOrCreateEphemeralSessionId(): string {
-  if (typeof window !== 'undefined' && window.sessionStorage) {
-    const existing = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
-    if (existing) {
-      const checked = validateSessionId(existing);
-      if (checked.ok) return checked.value;
+export function touchEphemeralSessionId(sessionId: string, nowMs: number = Date.now()): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const serialized = serializeEphemeralToken(sessionId, nowMs);
+    writeSafeStorage(window.localStorage, SESSION_STORAGE_KEY, serialized);
+    writeSafeStorage(window.sessionStorage, LEGACY_SESSION_STORAGE_KEY, sessionId);
+  } catch {
+    // Ignore invalid sessionId or disabled storage
+  }
+}
+
+/**
+ * Generates or resumes a strictly random anonymous session ID backed by a 10-minute TTL
+ * token in localStorage so closing and reopening the web app within 10 minutes resumes
+ * the exact same monk without storing any personal information.
+ */
+export function getOrCreateEphemeralSessionId(nowMs: number = Date.now()): string {
+  if (typeof window !== 'undefined') {
+    const rawToken = readSafeStorage(window.localStorage, SESSION_STORAGE_KEY);
+    if (rawToken) {
+      const checked = parseEphemeralToken(rawToken, nowMs, EPHEMERAL_TOKEN_TTL_MS);
+      if (checked.ok) {
+        touchEphemeralSessionId(checked.value.sessionId, nowMs);
+        return checked.value.sessionId;
+      }
+      removeSafeStorage(window.localStorage, SESSION_STORAGE_KEY);
+      removeSafeStorage(window.sessionStorage, LEGACY_SESSION_STORAGE_KEY);
     }
   }
 
@@ -24,13 +76,7 @@ export function getOrCreateEphemeralSessionId(): string {
       : `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
   const sid = `monk_${randomPart}`;
 
-  if (typeof window !== 'undefined' && window.sessionStorage) {
-    try {
-      window.sessionStorage.setItem(SESSION_STORAGE_KEY, sid);
-    } catch {
-      // Ignore storage quota restrictions
-    }
-  }
+  touchEphemeralSessionId(sid, nowMs);
   return sid;
 }
 

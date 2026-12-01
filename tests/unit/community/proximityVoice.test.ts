@@ -4,6 +4,7 @@ import {
   PROXIMITY_FULL_GAIN_M,
   PROXIMITY_MAX_HEAR_M,
   resolveVoiceAudioGain,
+  shouldSendOutboundMicToPeer,
 } from '../../../src/community/domain/proximityVoice';
 
 describe('Proximity Spatial & Direct 1-1 Voice Attenuation (US3)', () => {
@@ -66,5 +67,31 @@ describe('Proximity Spatial & Direct 1-1 Voice Attenuation (US3)', () => {
       duckWhenInOtherDirectCall: true,
     });
     expect(ducked).toBeCloseTo(0.25, 4);
+  });
+
+  it('isolates outbound mic routing strictly to direct peer when publicMicEnabled is false', () => {
+    const privateOnly = {
+      publicMicEnabled: false,
+      activeDirectPeerId: 'monk_direct_peer',
+      isDirectCallSelfMuted: false,
+    };
+    expect(shouldSendOutboundMicToPeer('monk_direct_peer', privateOnly)).toBe(true);
+    expect(shouldSendOutboundMicToPeer('monk_nearby_bystander', privateOnly)).toBe(false);
+
+    const mutedPrivate = {
+      publicMicEnabled: false,
+      activeDirectPeerId: 'monk_direct_peer',
+      isDirectCallSelfMuted: true,
+    };
+    expect(shouldSendOutboundMicToPeer('monk_direct_peer', mutedPrivate)).toBe(false);
+    expect(shouldSendOutboundMicToPeer('monk_nearby_bystander', mutedPrivate)).toBe(false);
+
+    const publicAndPrivate = {
+      publicMicEnabled: true,
+      activeDirectPeerId: 'monk_direct_peer',
+      isDirectCallSelfMuted: false,
+    };
+    expect(shouldSendOutboundMicToPeer('monk_direct_peer', publicAndPrivate)).toBe(true);
+    expect(shouldSendOutboundMicToPeer('monk_nearby_bystander', publicAndPrivate)).toBe(true);
   });
 });

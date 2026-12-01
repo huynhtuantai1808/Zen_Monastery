@@ -11,7 +11,6 @@ import {
   Coffee,
   Heart,
   Flame,
-  Globe,
   Sliders,
   Bell,
   Play,
@@ -22,7 +21,6 @@ import { useGameStore } from '../store/gameStore';
 import { ZenCharacterSprite } from './ZenCharacterSprite';
 
 interface TopHeaderHUDProps {
-  worldMode: '3D' | 'OPEN_WORLD' | 'FOCUS';
   timePhase: 'MORNING' | 'AFTERNOON' | 'EVENING';
   isRaining: boolean;
   soundEnabled: boolean;
@@ -34,7 +32,6 @@ interface TopHeaderHUDProps {
   onOpenQuestModal: () => void;
   onOpenJournalModal: () => void;
   onOpenGraphicsModal: () => void;
-  onToggleWorldMode: () => void;
   onToggleSound: () => void;
   onToggleBgm: () => void;
   onToggleRain: () => void;
@@ -45,7 +42,6 @@ interface TopHeaderHUDProps {
 }
 
 export const TopHeaderHUD: React.FC<TopHeaderHUDProps> = ({
-  worldMode,
   timePhase,
   isRaining,
   soundEnabled,
@@ -57,7 +53,6 @@ export const TopHeaderHUD: React.FC<TopHeaderHUDProps> = ({
   onOpenQuestModal,
   onOpenJournalModal,
   onOpenGraphicsModal,
-  onToggleWorldMode,
   onToggleSound,
   onToggleBgm,
   onToggleRain,
@@ -201,23 +196,6 @@ export const TopHeaderHUD: React.FC<TopHeaderHUDProps> = ({
             <Sliders className="w-3.5 h-3.5" />
             <span className="font-semibold hidden xs:inline">
               {graphicsQuality === 'HIGH' ? 'Đồ Họa: Cao' : 'Đồ Họa: Thấp ⚡'}
-            </span>
-          </button>
-
-          {/* Chuyển Chế Độ: 3D Sơn Tự / Thế Giới Mở 2D / Cảnh Thiền Tĩnh */}
-          <button
-            onClick={onToggleWorldMode}
-            title="Chuyển đổi giữa 3D Sơn Tự ↔ 2D Thế Giới Mở ↔ Cảnh Thiền Tĩnh"
-            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl border font-serif text-[11px] sm:text-xs flex items-center gap-1 sm:gap-1.5 cursor-pointer transition shadow-md ${worldMode === '3D'
-              ? 'bg-amber-500/30 border-amber-400 text-yellow-200 ring-1 ring-amber-400/50'
-              : worldMode === 'OPEN_WORLD'
-                ? 'bg-emerald-600/35 border-emerald-400 text-emerald-200 ring-1 ring-emerald-400/40'
-                : 'bg-stone-900 border-stone-700 text-stone-400 hover:text-stone-200'
-              }`}
-          >
-            <Globe className="w-3.5 h-3.5 text-amber-400" />
-            <span className="font-bold">
-              {worldMode === '3D' ? '🏰 3D Sơn Tự' : worldMode === 'OPEN_WORLD' ? '🗺️ 2D Cuộn Cảnh' : '🧘 Góc Nhìn Tĩnh'}
             </span>
           </button>
 

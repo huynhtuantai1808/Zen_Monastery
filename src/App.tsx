@@ -19,7 +19,7 @@ import { ZenModalFallback } from './components/lazy/ZenModalFallback';
 import { CommunityDockHUD } from './components/community/CommunityDockHUD';
 import { communitySessionService } from './community/application/CommunitySessionService';
 
-// Lazy-loaded secondary modals & 2D canvas for code splitting & initial load performance
+// Lazy-loaded secondary modals for code splitting & initial load performance
 const CharacterCreationModal = lazy(() => import('./components/CharacterCreationModal').then(m => ({ default: m.CharacterCreationModal })));
 const GraphicsSettingsModal = lazy(() => import('./components/GraphicsSettingsModal').then(m => ({ default: m.GraphicsSettingsModal })));
 const SweepingModal = lazy(() => import('./components/SweepingModal').then(m => ({ default: m.SweepingModal })));
@@ -31,7 +31,6 @@ const AltarCleaningModal = lazy(() => import('./components/AltarCleaningModal').
 const CharityModal = lazy(() => import('./components/CharityModal').then(m => ({ default: m.CharityModal })));
 const CalligraphyModal = lazy(() => import('./components/CalligraphyModal').then(m => ({ default: m.CalligraphyModal })));
 const ZenQuestModal = lazy(() => import('./components/ZenQuestModal').then(m => ({ default: m.ZenQuestModal })));
-const ZenOpenWorld = lazy(() => import('./canvas/ZenOpenWorld').then(m => ({ default: m.ZenOpenWorld })));
 import { ZEN_QUESTS, type ZenQuestItem } from './data/zenQuests';
 import { soundEngine } from './services/audioEngine';
 import { preloadMonkVoiceAudio, cancelLegacySpeechSynthesis } from './services/monkVoiceService';
@@ -85,8 +84,6 @@ export default function App() {
   // Nhạc nền thiền On Rainy Days BGM
   const [isBgmPlaying, setIsBgmPlaying] = useState<boolean>(soundEngine.getIsBgmPlaying());
 
-  // Chế độ thế giới: 3D / 2D / Tĩnh
-  const [worldMode, setWorldMode] = useState<'3D' | 'OPEN_WORLD' | 'FOCUS'>('3D');
   const [openWorldActivity, setOpenWorldActivity] = useState<'NONE' | 'SWEEP' | 'TEA' | 'DHARMA'>('NONE');
 
   // Khởi tạo audio & BGM listeners
@@ -201,14 +198,6 @@ export default function App() {
 
   const completedQuestsCount = Object.values(questProgress).filter((q) => q.completed).length;
   const effectiveLevel = level;
-  const grayscalePercent = Math.max(0, Math.round(80 - (effectiveLevel - 1) * 4.2));
-  const saturationPercent = Math.min(135, Math.round(70 + effectiveLevel * 3));
-
-  const skyGradientByPhase = {
-    MORNING: 'from-amber-200/80 via-emerald-100/70 to-stone-200',
-    AFTERNOON: 'from-orange-300/80 via-amber-100/75 to-stone-300',
-    EVENING: 'from-indigo-950 via-slate-900 to-stone-900',
-  };
 
   return (
     <div
@@ -219,7 +208,6 @@ export default function App() {
           1. FLOATING TOP HUD (COMPONENT HÓA TÁCH BIỆT)
           ========================================================= */}
       <TopHeaderHUD
-        worldMode={worldMode}
         timePhase={timePhase}
         isRaining={isRaining}
         soundEnabled={soundEnabled}
@@ -231,10 +219,6 @@ export default function App() {
         onOpenQuestModal={() => setShowQuestModal(true)}
         onOpenJournalModal={() => setShowJournalModal(true)}
         onOpenGraphicsModal={() => setShowGraphicsModal(true)}
-        onToggleWorldMode={() => {
-          setWorldMode((prev) => (prev === '3D' ? 'OPEN_WORLD' : prev === 'OPEN_WORLD' ? 'FOCUS' : '3D'));
-          soundEngine.playWoodenFish();
-        }}
         onToggleSound={() => {
           const next = !soundEnabled;
           setSoundEnabled(next);
@@ -380,230 +364,41 @@ export default function App() {
       )}
 
       {/* =========================================================
-          2. NỘI DUNG CHÍNH: 3D SƠN TỰ / THẾ GIỚI MỞ 2D / GÓC NHÌN TĨNH
+          2. NỘI DUNG CHÍNH: KHÔNG GIAN CỘNG ĐỒNG 3D SƠN TỰ DUY NHẤT
           ========================================================= */}
-      {worldMode === '3D' ? (
-        <main className="relative flex-1 w-full h-full overflow-hidden">
-          <Zen3DWorld
-            character={character}
-            level={effectiveLevel}
-            timePhase={timePhase}
-            isRaining={isRaining}
-            onOpenSweeping={() => {
-              setTimePhase('MORNING');
-              setOpenWorldActivity('SWEEP');
-            }}
-            onOpenTeaHouse={() => {
-              setTimePhase('AFTERNOON');
-              setOpenWorldActivity('TEA');
-            }}
-            onOpenDharma={() => {
-              setTimePhase('EVENING');
-              setOpenWorldActivity('DHARMA');
-            }}
-            onOpenWoodChopping={() => setActiveQuestModal('CHOP_WOOD')}
-            onOpenWaterCarrying={() => setActiveQuestModal('CARRY_WATER')}
-            onOpenAltarCleaning={() => setActiveQuestModal('CLEAN_ALTAR')}
-            onOpenCharity={() => setActiveQuestModal('CHARITY')}
-            onOpenCalligraphy={() => setActiveQuestModal('CALLIGRAPHY')}
-            onAddMerit={(amount, x, y, label) => addMerit(amount, x, y, label)}
-            spendStamina={spendStaminaHandler}
-          />
-          <CommunityDockHUD />
-        </main>
-      ) : worldMode === 'OPEN_WORLD' ? (
-        <main className="relative flex-1 w-full h-full overflow-hidden">
-          <Suspense fallback={<ZenModalFallback message="Đang khai mở Thế Giới Mở 2D..." />}>
-            <ZenOpenWorld
-            character={character}
-            level={effectiveLevel}
-            timePhase={timePhase}
-            isRaining={isRaining}
-            onOpenSweeping={() => {
-              setTimePhase('MORNING');
-              setOpenWorldActivity('SWEEP');
-            }}
-            onOpenTeaHouse={() => {
-              setTimePhase('AFTERNOON');
-              setOpenWorldActivity('TEA');
-            }}
-            onOpenDharma={() => {
-              setTimePhase('EVENING');
-              setOpenWorldActivity('DHARMA');
-            }}
-            onOpenWoodChopping={() => setActiveQuestModal('CHOP_WOOD')}
-            onOpenWaterCarrying={() => setActiveQuestModal('CARRY_WATER')}
-            onOpenAltarCleaning={() => setActiveQuestModal('CLEAN_ALTAR')}
-            onOpenCharity={() => setActiveQuestModal('CHARITY')}
-            onOpenCharModal={() => setShowCharModal(true)}
-            onAddMerit={(amount, x, y, label) => addMerit(amount, x, y, label)}
-            spendStamina={spendStaminaHandler}
-          />
-          </Suspense>
-        </main>
-      ) : (
-        <div
-          className={`relative flex-1 w-full h-full overflow-hidden transition-all duration-700 bg-gradient-to-b ${skyGradientByPhase[timePhase]}`}
-          style={{
-            filter: `grayscale(${grayscalePercent}%) saturate(${saturationPercent}%)`,
+      <main className="relative flex-1 w-full h-full overflow-hidden">
+        <Zen3DWorld
+          character={character}
+          level={effectiveLevel}
+          timePhase={timePhase}
+          isRaining={isRaining}
+          onOpenSweeping={() => {
+            setTimePhase('MORNING');
+            setOpenWorldActivity('SWEEP');
           }}
-        >
-          {/* LỚP NỀN THỦY MẶC SƠN TỰ */}
-          <svg
-            viewBox="0 0 1200 700"
-            className="absolute inset-0 w-full h-full object-cover pointer-events-none"
-            preserveAspectRatio="xMidYMid slice"
-          >
-            <defs>
-              <radialGradient id="sunGlow" cx="50%" cy="30%" r="45%">
-                <stop offset="0%" stopColor={timePhase === 'EVENING' ? '#fef08a' : '#fde047'} stopOpacity="0.55" />
-                <stop offset="100%" stopColor="#fde047" stopOpacity="0" />
-              </radialGradient>
-              <linearGradient id="mountainFar" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={timePhase === 'EVENING' ? '#1e293b' : '#57534e'} stopOpacity="0.6" />
-                <stop offset="100%" stopColor={timePhase === 'EVENING' ? '#0f172a' : '#a8a29e'} stopOpacity="0.2" />
-              </linearGradient>
-              <linearGradient id="courtyardGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={timePhase === 'EVENING' ? '#1e293b' : '#d6d3d1'} />
-                <stop offset="100%" stopColor={timePhase === 'EVENING' ? '#0f172a' : '#a8a29e'} />
-              </linearGradient>
-            </defs>
-
-            {/* Vầng Trăng / Thái Dương */}
-            <circle
-              cx={timePhase === 'EVENING' ? 950 : 920}
-              cy={timePhase === 'AFTERNOON' ? 220 : 130}
-              r={timePhase === 'EVENING' ? 55 : 95}
-              fill="url(#sunGlow)"
-            />
-            <circle
-              cx={timePhase === 'EVENING' ? 950 : 920}
-              cy={timePhase === 'AFTERNOON' ? 220 : 130}
-              r={timePhase === 'EVENING' ? 32 : 46}
-              fill={timePhase === 'EVENING' ? '#fef9c3' : '#f59e0b'}
-              opacity="0.88"
-            />
-
-            {/* Dãy núi Vân Sơn sương khói */}
-            <path
-              d="M0,420 Q200,220 420,350 T850,280 T1200,380 L1200,600 L0,600 Z"
-              fill="url(#mountainFar)"
-            />
-            <path
-              d="M-50,460 Q280,310 580,410 T1100,320 L1250,550 L-50,550 Z"
-              fill={timePhase === 'EVENING' ? '#0f172a' : '#44403c'}
-              opacity="0.45"
-            />
-
-            {/* Chánh Điện Chùa Vân Ẩn cổ kính */}
-            <g transform="translate(140, 200)">
-              <rect x="50" y="110" width="280" height="150" fill={timePhase === 'EVENING' ? '#334155' : '#78350f'} />
-              <rect x="75" y="130" width="65" height="130" fill={timePhase === 'EVENING' ? '#fbbf24' : '#fef3c7'} opacity="0.8" />
-              <rect x="155" y="130" width="65" height="130" fill={timePhase === 'EVENING' ? '#fbbf24' : '#fef3c7'} opacity="0.8" />
-              <rect x="235" y="130" width="65" height="130" fill={timePhase === 'EVENING' ? '#475569' : '#92400e'} />
-
-              {/* Mái đao cong 2 tầng */}
-              <path
-                d="M0,120 Q190,65 380,120 Q330,45 190,40 Q50,45 0,120 Z"
-                fill={timePhase === 'EVENING' ? '#1e293b' : '#451a03'}
-              />
-              <path
-                d="M30,70 Q190,20 350,70 Q290,10 190,5 Q90,10 30,70 Z"
-                fill={timePhase === 'EVENING' ? '#0f172a' : '#292524'}
-              />
-
-              {/* Đèn lồng đỏ treo hiên chùa */}
-              <circle cx="45" cy="125" r="11" fill="#ef4444" />
-              <circle cx="45" cy="125" r="18" fill="#fde047" opacity={timePhase === 'EVENING' ? '0.7' : '0.25'} />
-              <circle cx="335" cy="125" r="11" fill="#ef4444" />
-              <circle cx="335" cy="125" r="18" fill="#fde047" opacity={timePhase === 'EVENING' ? '0.7' : '0.25'} />
-
-              {/* Chuông Đại Hồng Chung đồng thau treo hiên chánh điện */}
-              <g transform="translate(190, 115)">
-                <rect x="-2" y="-10" width="4" height="10" fill="#451a03" />
-                <path
-                  d="M-14,0 C-14,16 -20,26 -20,32 C-20,36 20,36 20,32 C20,26 14,16 14,0 Z"
-                  fill="#d97706"
-                  stroke="#78350f"
-                  strokeWidth="1.5"
-                  className={isBellRinging ? 'animate-pulse' : ''}
-                />
-                <ellipse cx="0" cy="32" rx="20" ry="4" fill="#b45309" stroke="#78350f" strokeWidth="1" />
-                <circle cx="0" cy="16" r="4" fill="#fde047" opacity="0.8" />
-              </g>
-
-              {isBellRinging && (
-                <g transform="translate(190, 140)">
-                  <circle cx="0" cy="0" r="30" fill="none" stroke="#fde047" strokeWidth="3" opacity="0.9" className="animate-ping" />
-                  <circle cx="0" cy="0" r="70" fill="none" stroke="#f59e0b" strokeWidth="2.5" opacity="0.75" className="animate-ping" style={{ animationDelay: '200ms' }} />
-                  <circle cx="0" cy="0" r="120" fill="none" stroke="#d97706" strokeWidth="2" opacity="0.6" className="animate-ping" style={{ animationDelay: '400ms' }} />
-                </g>
-              )}
-            </g>
-
-            {/* Sân gạch chùa rộng rãi */}
-            <path d="M0,450 L1200,450 L1200,700 L0,700 Z" fill="url(#courtyardGrad)" />
-            <line x1="0" y1="520" x2="1200" y2="520" stroke="#78716c" strokeOpacity="0.25" strokeWidth="1.5" />
-            <line x1="0" y1="600" x2="1200" y2="600" stroke="#78716c" strokeOpacity="0.25" strokeWidth="1.5" />
-          </svg>
-
-          {/* Hiệu ứng Mưa Thiền */}
-          {isRaining && (
-            <div className="absolute inset-0 pointer-events-none overflow-hidden opacity-50">
-              {Array.from({ length: 30 }).map((_, idx) => (
-                <div
-                  key={idx}
-                  className="absolute w-[1.5px] h-12 bg-gradient-to-b from-transparent to-sky-200 animate-pulse"
-                  style={{
-                    left: `${(idx * 13) % 100}%`,
-                    top: `${(idx * 23) % 90}%`,
-                    transform: 'rotate(12deg)',
-                  }}
-                />
-              ))}
-            </div>
-          )}
-
-          {/* NỘI DUNG GAME THEO BUỔI Ở CHẾ ĐỘ FOCUS */}
-          <Suspense fallback={<ZenModalFallback message="Đang khởi tạo Thời Khóa Thiền..." />}>
-          {timePhase === 'MORNING' && (
-            <SweepingModal
-              isOpen={true}
-              isModal={false}
-              onClose={() => {}}
-              onAddMerit={addMerit}
-              spendStamina={spendStaminaHandler}
-              onOpenCharModal={() => setShowCharModal(true)}
-            />
-          )}
-          {timePhase === 'AFTERNOON' && (
-            <TeaHouseModal
-              isOpen={true}
-              isModal={false}
-              onClose={() => {}}
-              onAddMerit={addMerit}
-              spendStamina={spendStaminaHandler}
-              onOpenCharModal={() => setShowCharModal(true)}
-            />
-          )}
-          {timePhase === 'EVENING' && (
-            <DharmaEveningModal
-              isOpen={true}
-              isModal={false}
-              onClose={() => {}}
-              onAddMerit={addMerit}
-              spendStamina={spendStaminaHandler}
-              onOpenCharModal={() => setShowCharModal(true)}
-              onNewDay={() => setTimePhase('MORNING')}
-            />
-          )}
-          </Suspense>
-        </div>
-      )}
+          onOpenTeaHouse={() => {
+            setTimePhase('AFTERNOON');
+            setOpenWorldActivity('TEA');
+          }}
+          onOpenDharma={() => {
+            setTimePhase('EVENING');
+            setOpenWorldActivity('DHARMA');
+          }}
+          onOpenWoodChopping={() => setActiveQuestModal('CHOP_WOOD')}
+          onOpenWaterCarrying={() => setActiveQuestModal('CARRY_WATER')}
+          onOpenAltarCleaning={() => setActiveQuestModal('CLEAN_ALTAR')}
+          onOpenCharity={() => setActiveQuestModal('CHARITY')}
+          onOpenCalligraphy={() => setActiveQuestModal('CALLIGRAPHY')}
+          onAddMerit={(amount, x, y, label) => addMerit(amount, x, y, label)}
+          spendStamina={spendStaminaHandler}
+        />
+        <CommunityDockHUD />
+      </main>
 
       {/* =========================================================
-          3. CÁC MODAL HOẠT ĐỘNG MINIGAME (KHI MỞ TỪ 3D / 2D)
+          3. CÁC MODAL HOẠT ĐỘNG MINIGAME (KHI MỞ TỪ 3D)
           ========================================================= */}
+      <Suspense fallback={<ZenModalFallback message="Đang mở nghi thức..." />}>
       {/* Mini-game Quét Lá */}
       <SweepingModal
         isOpen={openWorldActivity === 'SWEEP'}
@@ -732,6 +527,7 @@ export default function App() {
           spendStamina={spendStaminaHandler}
         />
       )}
+      </Suspense>
 
       {/* Modal Sổ Tay Tỉnh Thức */}
       {showJournalModal && (
