@@ -995,18 +995,19 @@ export function createBackCourtyardEnsemble(
     bambooCulms.push(clumpGroup);
   };
 
-  // Trồng rặng trúc hai bên trục đường chính, mở lối thông thoáng ở giữa dẫn sang Bếp và Giếng
+  // Trồng rặng trúc hai bên trục đường chính phía Bắc (chừa khoảng không Hậu Điện từ Z_local = 6.0 đến 15.0)
   let seed = 0;
-  // Hàng Tây (X_local = -5.2): Chừa lối ngang Z_local in [1.0, 5.2] (5m) dẫn vào Bếp Chùa & Kho Củi
-  for (let zPos = -3.0; zPos <= 15.0; zPos += 2.4) {
-    if (zPos >= 1.0 && zPos <= 5.2) continue; // Mở cổng thông thoáng dẫn sang cánh Tây
+  // Hàng Tây (X_local = -5.2): Đoạn Bắc (Z_local: -3.0 đến 0.6)
+  for (let zPos = -3.0; zPos <= 0.6; zPos += 2.4) {
     createBambooClump(-5.2, zPos, seed++);
   }
-  // Hàng Đông (X_local = +5.2): Chừa lối ngang Z_local in [1.0, 5.2] (5m) dẫn vào Giếng Ngọc Cổ
-  for (let zPos = -3.0; zPos <= 15.0; zPos += 2.4) {
-    if (zPos >= 1.0 && zPos <= 5.2) continue; // Mở cổng thông thoáng dẫn sang cánh Đông
+  // Hàng Đông (X_local = +5.2): Đoạn Bắc (Z_local: -3.0 đến 0.6)
+  for (let zPos = -3.0; zPos <= 0.6; zPos += 2.4) {
     createBambooClump(5.2, zPos, seed++);
   }
+  // Bụi trúc điểm xuyết hai bên cánh ngoài sân vườn thiền Hậu Điện
+  createBambooClump(-18.5, 10.2, seed++);
+  createBambooClump(18.5, 10.2, seed++);
 
   // Rặng trúc bao bọc thêm phía sau nhà kho và tường bao Bắc
   const backFringe = [-12, -8, -1, 3, 18, 22];
@@ -1014,48 +1015,30 @@ export function createBackCourtyardEnsemble(
     createBambooClump(fx, -5.5, seed++);
   });
 
-  // LỐI ĐI BƯỚC DẠO GIỮA CÁC HÀNG TRE TRÚC (STEPPING STONE TRAILS THROUGH BAMBOO GROVES)
-  // Tuyến đá cuội tự nhiên dạo bước luồn lách giữa rặng trúc bên Tây (X = -7.2)
-  for (let zWalk = -3.0; zWalk <= 15.0; zWalk += 2.2) {
-    if (zWalk >= 1.2 && zWalk <= 5.0) continue; // Chừa giao lộ đường ngang
-    const stepStone = new THREE.Mesh(
+  // LỐI ĐI BƯỚC DẠO GIỮA CÁC HÀNG TRE TRÚC PHÍA BẮC (STEPPING STONE TRAILS)
+  for (let zWalk = -3.0; zWalk <= 0.6; zWalk += 2.2) {
+    const stepStoneW = new THREE.Mesh(
       new THREE.CylinderGeometry(0.56, 0.64, 0.08, 9),
       matStoneGrey
     );
-    stepStone.position.set(-7.2 + Math.sin(zWalk * 0.8) * 0.35, 0.22, zWalk);
-    stepStone.receiveShadow = true;
-    backGardenGroup.add(stepStone);
-  }
+    stepStoneW.position.set(-7.2 + Math.sin(zWalk * 0.8) * 0.35, 0.22, zWalk);
+    stepStoneW.receiveShadow = true;
+    backGardenGroup.add(stepStoneW);
 
-  // Tuyến đá cuội tự nhiên dạo bước luồn lách giữa rặng trúc bên Đông (X = +7.2)
-  for (let zWalk = -3.0; zWalk <= 15.0; zWalk += 2.2) {
-    if (zWalk >= 1.2 && zWalk <= 5.0) continue; // Chừa giao lộ đường ngang
-    const stepStone = new THREE.Mesh(
+    const stepStoneE = new THREE.Mesh(
       new THREE.CylinderGeometry(0.56, 0.64, 0.08, 9),
       matStoneGrey
     );
-    stepStone.position.set(7.2 + Math.sin(zWalk * 0.8) * 0.35, 0.22, zWalk);
-    stepStone.receiveShadow = true;
-    backGardenGroup.add(stepStone);
+    stepStoneE.position.set(7.2 + Math.sin(zWalk * 0.8) * 0.35, 0.22, zWalk);
+    stepStoneE.receiveShadow = true;
+    backGardenGroup.add(stepStoneE);
   }
 
-  // Lối dạo phụ bằng đá bước dạo ngang qua trục trung tâm ở phía Nam (Z_local = 11.0, World Z = -39.0)
-  for (let sx = -7.2; sx <= 7.2; sx += 1.8) {
-    if (Math.abs(sx) < 2.2) continue; // Tránh đè lên trục đường chính
-    const crossStep = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.54, 0.62, 0.08, 8),
-      matStoneGrey
-    );
-    crossStep.position.set(sx, 0.22, 11.0);
-    crossStep.receiveShadow = true;
-    backGardenGroup.add(crossStep);
-  }
-
-  // Đèn đá sân vườn hoa sen thắp sáng lối đi dạo và các ngã rẽ vào Bếp & Giếng
+  // Đèn đá sân vườn hoa sen thắp sáng hai bên quảng trường Hậu Điện và các ngã rẽ vào Bếp & Giếng
   const lanternConfigs = [
-    // Lối đi chính trục Nam
-    { x: -3.6, z: 12.0 },
-    { x: 3.6, z: 12.0 },
+    // Hai bên góc thềm sảnh trước Hậu Điện (nằm ngoài phạm vi bệ đá)
+    { x: -9.6, z: 13.8 },
+    { x: 9.6, z: 13.8 },
     // Trụ cổng ngã rẽ sang Bếp Chùa & Giếng Cổ
     { x: -3.8, z: 5.4 },
     { x: -3.8, z: 0.8 },
@@ -1129,7 +1112,7 @@ function createHauDienAncestralHallStructure(
   nightLightsRef: React.MutableRefObject<THREE.PointLight[]>
 ): THREE.Group {
   const hauDienGroup = new THREE.Group();
-  hauDienGroup.position.set(0, 0, 13.0); // World coordinates: X = 0, Z = -37.0
+  hauDienGroup.position.set(0, 0, 10.2); // World coordinates: X = 0, Z = -39.8 (2.4m clear behind Main Hall)
 
   const { matStoneGrey, matRoofTile, matWoodLim } = materials;
   const matLotusPlinth = materials.matLotusPlinth || matStoneGrey;
@@ -1141,9 +1124,9 @@ function createHauDienAncestralHallStructure(
   const matZenGravel = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.95 });
 
   // 1. GRANITE PODIUM & TILED/TIMBER FLOOR
-  // Width 17.2m (X: -8.6 to 8.6), Depth 7.4m (Z_local: -3.7 to 3.7), Elevation 0.58m
+  // Width 17.2m (X: -8.6 to 8.6), Depth 6.4m (Z_local: -3.2 to 3.2), Elevation 0.58m
   const podiumBase = new THREE.Mesh(
-    new THREE.BoxGeometry(17.2, 0.58, 7.4),
+    new THREE.BoxGeometry(17.2, 0.58, 6.4),
     matStoneGrey
   );
   podiumBase.position.set(0, 0.29, 0);
@@ -1151,63 +1134,63 @@ function createHauDienAncestralHallStructure(
   hauDienGroup.add(podiumBase);
 
   const podiumFloor = new THREE.Mesh(
-    new THREE.BoxGeometry(16.8, 0.05, 7.0),
+    new THREE.BoxGeometry(16.8, 0.05, 6.0),
     matWoodLim
   );
   podiumFloor.position.set(0, 0.59, 0);
   podiumFloor.receiveShadow = true;
   hauDienGroup.add(podiumFloor);
 
-  // 3-tier Front Dragon Steps (facing South toward Main Hall rear, Z_local = 3.7 to 4.9)
+  // 3-tier Front Dragon Steps (facing South toward Main Hall rear, Z_local = 3.2 to 4.4)
   for (let s = 0; s < 3; s++) {
     const step = new THREE.Mesh(
       new THREE.BoxGeometry(5.2, 0.15, 0.42),
       matStoneGrey
     );
-    step.position.set(0, 0.15 * s + 0.075, 3.7 + (2 - s) * 0.4);
+    step.position.set(0, 0.15 * s + 0.075, 3.2 + (2 - s) * 0.4);
     step.receiveShadow = true;
     hauDienGroup.add(step);
   }
 
   // Stone cloud balustrades with lotus posts along sides
-  const westBal = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.55, 6.8), matStoneGrey);
+  const westBal = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.55, 6.0), matStoneGrey);
   westBal.position.set(-8.45, 0.85, 0);
   hauDienGroup.add(westBal);
 
-  const eastBal = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.55, 6.8), matStoneGrey);
+  const eastBal = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.55, 6.0), matStoneGrey);
   eastBal.position.set(8.45, 0.85, 0);
   hauDienGroup.add(eastBal);
 
   // Front Balustrade Wings (leaving 5.4m central portal open for steps)
   const southBalL = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.55, 0.3), matStoneGrey);
-  southBalL.position.set(-5.5, 0.85, 3.55);
+  southBalL.position.set(-5.5, 0.85, 3.05);
   hauDienGroup.add(southBalL);
 
   const southBalR = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.55, 0.3), matStoneGrey);
-  southBalR.position.set(5.5, 0.85, 3.55);
+  southBalR.position.set(5.5, 0.85, 3.05);
   hauDienGroup.add(southBalR);
 
-  // Rear 3-tier Steps & Balustrade Wings
+  // Rear 3-tier Steps & Balustrade Wings (Z_local = -3.2 to -4.4)
   for (let s = 0; s < 3; s++) {
     const step = new THREE.Mesh(
       new THREE.BoxGeometry(4.2, 0.15, 0.42),
       matStoneGrey
     );
-    step.position.set(0, 0.15 * s + 0.075, -3.7 - (2 - s) * 0.4);
+    step.position.set(0, 0.15 * s + 0.075, -3.2 - (2 - s) * 0.4);
     step.receiveShadow = true;
     hauDienGroup.add(step);
   }
   const northBalL = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.55, 0.3), matStoneGrey);
-  northBalL.position.set(-5.2, 0.85, -3.55);
+  northBalL.position.set(-5.2, 0.85, -3.05);
   hauDienGroup.add(northBalL);
 
   const northBalR = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.55, 0.3), matStoneGrey);
-  northBalR.position.set(5.2, 0.85, -3.55);
+  northBalR.position.set(5.2, 0.85, -3.05);
   hauDienGroup.add(northBalR);
 
   // 2. 5-BAY TIMBER FRAME (12 Lim Wood Pillars with Lotus Plinths)
   const colXs = [-6.8, -4.1, -1.4, 1.4, 4.1, 6.8];
-  const colZs = [-2.6, 2.6];
+  const colZs = [-2.2, 2.2];
   for (const cx of colXs) {
     for (const cz of colZs) {
       // Plinth
@@ -1231,29 +1214,37 @@ function createHauDienAncestralHallStructure(
 
   // Crossbeams & Tie Beams
   const frontTieBeam = new THREE.Mesh(new THREE.BoxGeometry(14.8, 0.32, 0.32), matWoodLim);
-  frontTieBeam.position.set(0, 5.25, 2.6);
+  frontTieBeam.position.set(0, 5.25, 2.2);
   hauDienGroup.add(frontTieBeam);
 
   const backTieBeam = new THREE.Mesh(new THREE.BoxGeometry(14.8, 0.32, 0.32), matWoodLim);
-  backTieBeam.position.set(0, 5.25, -2.6);
+  backTieBeam.position.set(0, 5.25, -2.2);
   hauDienGroup.add(backTieBeam);
 
   for (const cx of colXs) {
-    const depthBeam = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.32, 5.3), matWoodLim);
+    const depthBeam = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.32, 4.5), matWoodLim);
     depthBeam.position.set(cx, 5.3, 0);
     hauDienGroup.add(depthBeam);
   }
 
-  // 3. WALLS & PARTITIONS
-  const backWall = new THREE.Mesh(new THREE.BoxGeometry(14.2, 4.4, 0.28), matWoodLim);
-  backWall.position.set(0, 3.0, -2.6);
-  hauDienGroup.add(backWall);
+  // 3. WALLS & PARTITIONS (leaving rear central portal X in [-2.1, 2.1] passable behind side wings)
+  const backWallW = new THREE.Mesh(new THREE.BoxGeometry(5.1, 4.4, 0.28), matWoodLim);
+  backWallW.position.set(-4.55, 3.0, -2.2);
+  hauDienGroup.add(backWallW);
 
-  const westWall = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.4, 5.2), matWoodLim);
+  const backWallE = new THREE.Mesh(new THREE.BoxGeometry(5.1, 4.4, 0.28), matWoodLim);
+  backWallE.position.set(4.55, 3.0, -2.2);
+  hauDienGroup.add(backWallE);
+
+  const backScreen = new THREE.Mesh(new THREE.BoxGeometry(4.2, 4.4, 0.26), matWoodLim);
+  backScreen.position.set(0, 3.0, -2.2);
+  hauDienGroup.add(backScreen);
+
+  const westWall = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.4, 4.4), matWoodLim);
   westWall.position.set(-6.8, 3.0, 0);
   hauDienGroup.add(westWall);
 
-  const eastWall = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.4, 5.2), matWoodLim);
+  const eastWall = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.4, 4.4), matWoodLim);
   eastWall.position.set(6.8, 3.0, 0);
   hauDienGroup.add(eastWall);
 
@@ -1261,12 +1252,12 @@ function createHauDienAncestralHallStructure(
   for (let i = 0; i < colXs.length - 1; i++) {
     const bayCenterX = (colXs[i] + colXs[i + 1]) / 2;
     const transom = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.85, 0.12), matWoodLim);
-    transom.position.set(bayCenterX, 4.65, 2.6);
+    transom.position.set(bayCenterX, 4.65, 2.2);
     hauDienGroup.add(transom);
   }
 
   // 4. CURVED GLAZED TILED ROOF
-  const roof = createStylizedCurvedRoof(18.5, 8.8, matRoofTile);
+  const roof = createStylizedCurvedRoof(18.5, 7.8, matRoofTile);
   roof.position.set(0, 5.4, 0);
   hauDienGroup.add(roof);
 
@@ -1287,16 +1278,16 @@ function createHauDienAncestralHallStructure(
 
   // 5. INTERNAL PATRIARCH SANCTUARY (ĐIỆN THỜ TỔ SƯ BỒ ĐỀ ĐẠT MA)
   const altarGroup = new THREE.Group();
-  altarGroup.position.set(0, 0.58, -1.8);
+  altarGroup.position.set(0, 0.58, -1.5);
 
   // Grand carved Altar Table
-  const altarBase = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.85, 1.4), matWoodLim);
+  const altarBase = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.85, 1.2), matWoodLim);
   altarBase.position.set(0, 0.425, 0);
   altarBase.castShadow = true;
   altarGroup.add(altarBase);
 
   // Gold Trim Runner
-  const altarTrim = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.08, 1.45), matGoldGilt);
+  const altarTrim = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.08, 1.25), matGoldGilt);
   altarTrim.position.set(0, 0.86, 0);
   altarGroup.add(altarTrim);
 
@@ -1369,7 +1360,7 @@ function createHauDienAncestralHallStructure(
 
   // Grand Bronze Tripod Incense Burner (Lư Hương Đồng Tam Bảo)
   const burnerGroup = new THREE.Group();
-  burnerGroup.position.set(0, 0, 1.1);
+  burnerGroup.position.set(0, 0, 0.9);
 
   const burnerBody = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.38, 0.55, 16), matBronze);
   burnerBody.position.set(0, 0.45, 0);
@@ -1416,7 +1407,7 @@ function createHauDienAncestralHallStructure(
   // 4 Red Velvet Meditation Cushions
   [-1.6, -0.55, 0.55, 1.6].forEach((cx) => {
     const cushion = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.4, 0.12, 16), matVelvetCushion);
-    cushion.position.set(cx, 0.06, 2.0);
+    cushion.position.set(cx, 0.06, 1.7);
     altarGroup.add(cushion);
   });
 
@@ -1424,20 +1415,20 @@ function createHauDienAncestralHallStructure(
 
   // Front Entrance Plaque ("HẬU ĐIỆN • NHÀ TỔ")
   const frontPlaque = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.75, 0.08), matLacqueredRed);
-  frontPlaque.position.set(0, 4.8, 2.7);
+  frontPlaque.position.set(0, 4.8, 2.3);
   const frontPlaqueBorder = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.82, 0.06), matGoldGilt);
-  frontPlaqueBorder.position.set(0, 4.8, 2.68);
+  frontPlaqueBorder.position.set(0, 4.8, 2.28);
   hauDienGroup.add(frontPlaque);
   hauDienGroup.add(frontPlaqueBorder);
 
   // Front Stone Lanterns flanking steps
   [-3.2, 3.2].forEach((lx) => {
     const lantern = createStylizedStoneLantern(matStoneGrey);
-    lantern.position.set(lx, 0.42, 4.2);
+    lantern.position.set(lx, 0.42, 3.6);
     hauDienGroup.add(lantern);
 
     const light = new THREE.PointLight(0xf59e0b, 0.6, 5.0);
-    light.position.set(lx, 1.8, 4.2);
+    light.position.set(lx, 1.8, 3.6);
     nightLightsRef.current.push(light);
     hauDienGroup.add(light);
   });

@@ -34,7 +34,8 @@ export function createScriptureLibraryEnsemble(
   nightLightsRef: React.MutableRefObject<THREE.PointLight[]>
 ): ScriptureLibraryReturnData {
   const libGroup = new THREE.Group();
-  libGroup.position.set(24.0, 0.42, 13.0);
+  // Aligned cleanly with Zone 9 Tàng Kinh Các architectural shell (centered at X: 28.5, Z: 13.0)
+  libGroup.position.set(28.5, 0.42, 13.0);
 
   const { matStoneGrey } = materials;
   const matGold = materials.matGold || new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25, metalness: 0.85 });
@@ -76,20 +77,20 @@ export function createScriptureLibraryEnsemble(
   const cushions: THREE.Vector3[] = [];
 
   // =========================================================================
-  // 1. SÀN GỖ LIM NÂNG CAO TÀNG KINH CÁC (8.8m x 10.4m x 0.18m)
+  // 1. SÀN GỖ KHẢM NỘI ĐIỆN & THẢM THIỀN TRUNG TÂM TÀNG KINH CÁC
   // =========================================================================
-  const floorGeo = new THREE.BoxGeometry(8.6, 0.18, 10.2);
+  const floorGeo = new THREE.BoxGeometry(11.6, 0.18, 15.2);
   const floorMesh = new THREE.Mesh(floorGeo, matWoodDarkLim);
-  floorMesh.position.set(0, 0.09, 0);
+  floorMesh.position.set(0.2, 0.09, 0);
   floorMesh.receiveShadow = true;
   libGroup.add(floorMesh);
 
   // Thảm nỉ len thiền môn trung tâm (chạy dài theo hướng đọc kinh)
   const carpetMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(4.2, 0.02, 7.8),
+    new THREE.BoxGeometry(6.8, 0.02, 11.4),
     new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.9 })
   );
-  carpetMesh.position.set(0, 0.19, 0);
+  carpetMesh.position.set(-0.6, 0.19, 0);
   carpetMesh.receiveShadow = true;
   libGroup.add(carpetMesh);
 
@@ -154,21 +155,21 @@ export function createScriptureLibraryEnsemble(
     return shelfGroup;
   };
 
-  // Kệ sách chính vách phía Đông (X = +3.6m)
-  const eastShelf = createBookshelf(7.6, 3.8, 0.85);
-  eastShelf.position.set(3.6, 0.18, 0);
+  // Kệ sách chính vách phía Đông (X_local = +5.2m -> World X = 33.7m)
+  const eastShelf = createBookshelf(11.0, 3.8, 0.9);
+  eastShelf.position.set(5.2, 0.18, 0);
   libGroup.add(eastShelf);
 
-  // Kệ sách phụ vách phía Bắc (Z = -4.2m)
-  const northShelf = createBookshelf(6.2, 3.4, 0.85);
+  // Kệ sách phụ vách phía Bắc (Z_local = -7.4m -> World Z = 5.6m)
+  const northShelf = createBookshelf(7.2, 3.4, 0.9);
   northShelf.rotation.y = Math.PI / 2;
-  northShelf.position.set(0.2, 0.18, -4.2);
+  northShelf.position.set(0.5, 0.18, -7.4);
   libGroup.add(northShelf);
 
-  // Kệ sách phụ vách phía Nam (Z = +4.2m)
-  const southShelf = createBookshelf(6.2, 3.4, 0.85);
+  // Kệ sách phụ vách phía Nam (Z_local = +7.4m -> World Z = 20.4m)
+  const southShelf = createBookshelf(7.2, 3.4, 0.9);
   southShelf.rotation.y = -Math.PI / 2;
-  southShelf.position.set(0.2, 0.18, 4.2);
+  southShelf.position.set(0.5, 0.18, 7.4);
   libGroup.add(southShelf);
 
   // =========================================================================
@@ -235,12 +236,12 @@ export function createScriptureLibraryEnsemble(
     lotusLampFlame.position.set(deskDepth / 2 - 0.22, deskHeight + 0.14, deskWidth / 2 - 0.3);
     deskGroup.add(lotusLampFlame);
 
-    // Ánh sáng nến thiền vàng ấm
+    // Ánh sáng nến thiền vàng ấm (tọa độ cục bộ gắn ngay trên đèn hoa sen mặt bàn)
     const candleLight = new THREE.PointLight(0xf59e0b, 1.4, 7.5, 1.5);
     candleLight.position.set(
-      24.0 + posX + deskDepth / 2 - 0.22,
-      0.42 + 0.18 + deskHeight + 0.16,
-      13.0 + posZ + deskWidth / 2 - 0.3
+      deskDepth / 2 - 0.22,
+      deskHeight + 0.18,
+      deskWidth / 2 - 0.3
     );
     candleLight.castShadow = false;
     nightLightsRef.current.push(candleLight);
@@ -268,16 +269,16 @@ export function createScriptureLibraryEnsemble(
     return deskGroup;
   };
 
-  // 1 bàn trung tâm chính (cho người chơi ngồi tương tác)
-  const mainDesk = createSutraDesk(-0.6, 0.0, true);
+  // 1 bàn trung tâm chính (World X = 28.0, Z = 13.0)
+  const mainDesk = createSutraDesk(-0.5, 0.0, true);
   libGroup.add(mainDesk);
 
-  // Bồ đoàn hoa sen thêu chỉ vàng cho người chơi tọa thiền tụng kinh (X = -1.6m, Z = 0)
+  // Bồ đoàn hoa sen thêu chỉ vàng cho người chơi tọa thiền tụng kinh (World X = 26.5, Z = 13.0)
   const playerCushion = new THREE.Mesh(
     new THREE.CylinderGeometry(0.42, 0.46, 0.14, 20),
     matLotusCushionSilk
   );
-  playerCushion.position.set(-1.6, 0.25, 0);
+  playerCushion.position.set(-2.0, 0.25, 0);
   playerCushion.receiveShadow = true;
   libGroup.add(playerCushion);
 
@@ -287,11 +288,11 @@ export function createScriptureLibraryEnsemble(
     matGold
   );
   cushionBorder.rotation.x = Math.PI / 2;
-  cushionBorder.position.set(-1.6, 0.28, 0);
+  cushionBorder.position.set(-2.0, 0.28, 0);
   libGroup.add(cushionBorder);
 
-  // Lưu tọa độ bàn đọc kinh và bồ đoàn
-  const readingTableAnchor = new THREE.Vector3(24.0 - 1.6, 0.42 + 0.25, 13.0);
+  // Lưu tọa độ bàn đọc kinh và bồ đoàn (World: X = 26.5, Y = 0.67, Z = 13.0)
+  const readingTableAnchor = new THREE.Vector3(26.5, 0.42 + 0.25, 13.0);
   cushions.push(readingTableAnchor);
 
   // 2 bồ đoàn phụ hai bên (cho thiền sinh / Phật tử đồng hành)
@@ -300,17 +301,17 @@ export function createScriptureLibraryEnsemble(
       new THREE.CylinderGeometry(0.38, 0.42, 0.12, 16),
       matLotusCushionSilk
     );
-    sideCushion.position.set(-1.6, 0.24, cz);
+    sideCushion.position.set(-2.0, 0.24, cz);
     libGroup.add(sideCushion);
-    cushions.push(new THREE.Vector3(24.0 - 1.6, 0.42 + 0.24, 13.0 + cz));
+    cushions.push(new THREE.Vector3(26.5, 0.42 + 0.24, 13.0 + cz));
   }
 
   // =========================================================================
   // 4. BIỂN HOÀNH PHI CHẠM VÀNG: "TÀNG KINH CÁC" (藏 經 閣)
-  // Treo trang trọng phía trên cửa lối vào (X = -3.8m, Y = 3.6m)
+  // Treo trang trọng phía trên cửa lối vào phía Tây (World X = 22.0m, Z = 13.0m)
   // =========================================================================
   const plaqueGroup = new THREE.Group();
-  plaqueGroup.position.set(-3.7, 3.4, 0);
+  plaqueGroup.position.set(-6.5, 4.6, 0);
   plaqueGroup.rotation.y = Math.PI / 2;
 
   // Bản gỗ sơn then đen bóng
@@ -327,11 +328,11 @@ export function createScriptureLibraryEnsemble(
   );
   plaqueGroup.add(plaqueFrame);
 
-  // Đèn lồng đỏ chiếu sáng hoành phi
-  for (const pz of [-1.5, 1.5]) {
+  // Đèn đá chiếu sáng lối vào Tàng Kinh Các
+  for (const pz of [-2.8, 2.8]) {
     const pLantern = createStylizedStoneLantern(matStoneGrey);
     pLantern.scale.set(0.65, 0.65, 0.65);
-    pLantern.position.set(-3.4, 0.18, pz);
+    pLantern.position.set(-5.6, 0.18, pz);
     libGroup.add(pLantern);
   }
 

@@ -169,6 +169,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
   // Mouse Cursor Aiming & Ground Tracking Refs
   const cursorScreenPosRef = useRef<THREE.Vector2>(new THREE.Vector2(0, 0));
   const cursorGroundPosRef = useRef<THREE.Vector3>(new THREE.Vector3(0, 0.25, 70));
+  const hoverClampedPosRef = useRef<{ x: number; z: number }>({ x: 0, z: 0 });
   const hasGroundTargetRef = useRef<boolean>(false);
   const cursorMarkerGroupRef = useRef<THREE.Group | null>(null);
   const stuckCountRef = useRef<number>(0);
@@ -392,6 +393,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
   const [activePilgrimageRitual, setActivePilgrimageRitual] = useState<PilgrimageRitualType>('NONE');
   const [activeBlessingText, setActiveBlessingText] = useState<string | null>(null);
   const [isSutraReaderOpen, setIsSutraReaderOpen] = useState(false);
+  const isSutraReaderOpenRef = useRef(false);
   const pilgrimageTimerRef = useRef<number>(0);
   const destinationMarkerRef = useRef<THREE.Group | null>(null);
   const nightLightsRef = useRef<THREE.PointLight[]>([]);
@@ -756,16 +758,72 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
   const handleOpenSutraReader = useCallback(() => {
     clearTargetPos();
     isWalkingStateRef.current = false;
-    playerPosRef.current.x = 22.4;
+    playerPosRef.current.x = 26.5;
     playerPosRef.current.z = 13.0;
     if (monkGroupRef.current) {
-      monkGroupRef.current.position.set(22.4, 0.65, 13.0);
-      monkGroupRef.current.rotation.set(0, -Math.PI / 2, 0);
+      monkGroupRef.current.position.set(26.5, 0.67, 13.0);
+      monkGroupRef.current.rotation.set(0, Math.PI / 2, 0);
     }
     monkPoseRef.current = 'INCENSE_BOW';
     useZenBridge.getState().setMonkPose('INCENSE_BOW');
+    isSutraReaderOpenRef.current = true;
     setIsSutraReaderOpen(true);
     soundEngine.playWoodenFish();
+  }, [clearTargetPos]);
+
+  // HÀNH ĐỘNG HẬU ĐIỆN / NHÀ TỔ: ĐẢNH LỄ TỔ SƯ ĐẠT MA & TỌA THIỀN HẬU ĐIỆN
+  const handleBowPatriarchHauDien = useCallback(() => {
+    if (isIncenseBowingRef.current) return;
+    isIncenseBowingRef.current = true;
+    clearTargetPos();
+    isWalkingStateRef.current = false;
+
+    playerPosRef.current.x = 0.0;
+    playerPosRef.current.z = -39.2;
+    if (monkGroupRef.current) {
+      monkGroupRef.current.position.set(0.0, 0.58, -39.2);
+      monkGroupRef.current.rotation.set(0, Math.PI, 0);
+    }
+
+    if (chibiIncenseBundleRef.current) {
+      chibiIncenseBundleRef.current.visible = true;
+    }
+
+    monkPoseRef.current = 'INCENSE_BOW';
+    useZenBridge.getState().setMonkPose('INCENSE_BOW');
+    useZenBridge.getState().setIsIncenseBowing(true);
+
+    soundEngine.playSingingBowl();
+    setTimeout(() => soundEngine.playWoodenFish(), 1400);
+    setTimeout(() => soundEngine.playWoodenFish(), 2600);
+
+    setTimeout(() => {
+      if (chibiIncenseBundleRef.current) {
+        chibiIncenseBundleRef.current.visible = false;
+      }
+      isIncenseBowingRef.current = false;
+      useZenBridge.getState().setIsIncenseBowing(false);
+      monkPoseRef.current = 'STAND';
+      useZenBridge.getState().setMonkPose('STAND');
+      soundEngine.playSingingBowl();
+      propsRef.current.onAddMerit(40, 50, 40, '🙏 Đảnh Lễ Tổ Sư Đạt Ma (Hậu Điện)');
+    }, 3800);
+  }, [clearTargetPos]);
+
+  const handleMeditateHauDien = useCallback(() => {
+    clearTargetPos();
+    isWalkingStateRef.current = false;
+    playerPosRef.current.x = 0.55;
+    playerPosRef.current.z = -39.6;
+    if (monkGroupRef.current) {
+      monkGroupRef.current.position.set(0.55, 0.64, -39.6);
+      monkGroupRef.current.rotation.set(0, Math.PI, 0);
+    }
+    monkPoseRef.current = 'SIT_EDGE';
+    useZenBridge.getState().setMonkPose('SIT_EDGE');
+    soundEngine.playSingingBowl();
+    soundEngine.startWoodenFishRhythm(2400);
+    propsRef.current.onAddMerit(30, 50, 40, '🧘 Tọa Thiền Tĩnh Tâm Tại Hậu Điện');
   }, [clearTargetPos]);
 
   // =========================================================================
@@ -932,12 +990,12 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       role: 'Chứng Minh Hoa Đăng',
       text: `Ngọn đèn hoa đăng chở theo tâm nguyện: "${customWishText}" đã trôi bồng bềnh trên mặt hồ sen hướng về đài sen Chùa Một Cột. Chư Phật gia hộ cho ước nguyện thiện lành của con sớm ngày viên thành!`,
       gatha: '🏮 Kệ Thả Hoa Đăng:\n"Đèn trôi lấp lánh giữa hồ sen\nThắp sáng tâm từ rạng cõi thiêng\nNguyện ước bình an muôn lối rạng\nPhước đức duyên lành vạn kiếp yên."',
+      muteVoice: true,
     });
   }, []);
 
   // 4. TỌA THIỀN BÊN HỒ SEN (MỞ BỘ HƯỚNG DẪN HƠI THỞ CHÁNH NIỆM)
   const handleToaThienHoSen = useCallback(() => {
-    preloadMonkVoiceAudio();
     soundEngine.playSingingBowl();
 
     playerPosRef.current.x = -26.0;
@@ -1013,6 +1071,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       role: 'Phóng Sinh & Bố Thí Thức Ăn',
       text: 'Bố thí thức ăn cho muôn loài là hạnh lành nuôi dưỡng lòng từ bi. Thấy đàn cá thảnh thơi tung tăng bơi lội dưới làn nước sen ngọc, lòng người cũng tự nhiên nhẹ nhõm, tiêu trừ phiền muộn.',
       gatha: '🐟 Kệ Phóng Sinh:\n"Thả mồi nuôi dưỡng chúng sanh\nTâm từ trải rộng đất lành nở hoa\nCá bơi thảnh thơi bến đà\nLòng người thanh thản an hòa muôn phương."',
+      muteVoice: true,
     });
   }, []);
 
@@ -1213,6 +1272,12 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
   };
 
   const handleDirectionStart = (dir: 'up' | 'down' | 'left' | 'right') => {
+    if (isSutraReaderOpenRef.current) {
+      isSutraReaderOpenRef.current = false;
+      setIsSutraReaderOpen(false);
+      monkPoseRef.current = 'STAND';
+      useZenBridge.getState().setMonkPose('STAND');
+    }
     keysPressedRef.current[dir] = true;
     tourNavQueueRef.current = [];
     stopTueTamVoice();
@@ -2907,19 +2972,29 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
                 action: p.onOpenDharma,
                 icon: '📖',
               });
-              if (monkPoseRef.current !== 'STAND') {
-                actionsList.push({
-                  title: 'Đứng Dậy Bước Đi',
-                  action: () => {
-                    monkPoseRef.current = 'STAND';
-                    useZenBridge.getState().setMonkPose('STAND');
-                  },
-                  icon: '🚶',
-                });
-              }
+              actionsList.push({
+                title: 'Đứng Dậy Bước Đi',
+                action: handleDungDayBuocDi,
+                icon: '🚶',
+              });
             } else if (zKey === 'BACK_GARDEN') {
+              actionsList.push({
+                title: 'Đảnh Lễ Tổ Sư',
+                action: handleBowPatriarchHauDien,
+                icon: '🙏',
+              });
+              actionsList.push({
+                title: 'Tọa Thiền Hậu Điện',
+                action: handleMeditateHauDien,
+                icon: '🧘',
+              });
               actionsList.push({ title: 'Chẻ Củi Bếp Chùa', action: p.onOpenWoodChopping, icon: '🪓' });
               actionsList.push({ title: 'Gánh Nước Giếng Ngọc', action: p.onOpenWaterCarrying, icon: '🪣' });
+              actionsList.push({
+                title: 'Đứng Dậy Bước Đi',
+                action: handleDungDayBuocDi,
+                icon: '🚶',
+              });
             } else if (zKey === 'GUANYIN_HALL') {
               actionsList.push({
                 title: 'Nhận Nhang (Chú Tiểu Tuệ Duyên)',
@@ -3093,13 +3168,23 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         }
       }
 
-      // Update Lotus Cursor Reticle (Rotates flat on ground, matching floor elevation)
+      // Update Lotus Cursor Reticle (Snapped onto legal walkable perimeter via Zero-Allocation buffer)
       if (cursorMarkerGroupRef.current) {
         if (hasGroundTargetRef.current) {
+          const curPy = playerPosRef.current.y || 0.42;
+          const clampedHover = clampNavTargetToWalkable(
+            cursorGroundPosRef.current.x,
+            cursorGroundPosRef.current.z,
+            playerPosRef.current.x,
+            playerPosRef.current.z,
+            MONK_COLLISION_RADIUS + 0.10,
+            curPy,
+            hoverClampedPosRef.current
+          );
           cursorMarkerGroupRef.current.visible = true;
-          cursorMarkerGroupRef.current.position.x += (cursorGroundPosRef.current.x - cursorMarkerGroupRef.current.position.x) * 0.35;
-          cursorMarkerGroupRef.current.position.z += (cursorGroundPosRef.current.z - cursorMarkerGroupRef.current.position.z) * 0.35;
-          const targetCursorY = getTerrainFloorElevation(cursorGroundPosRef.current.x, cursorGroundPosRef.current.z, playerPosRef.current.y || 0.42);
+          cursorMarkerGroupRef.current.position.x += (clampedHover.x - cursorMarkerGroupRef.current.position.x) * 0.35;
+          cursorMarkerGroupRef.current.position.z += (clampedHover.z - cursorMarkerGroupRef.current.position.z) * 0.35;
+          const targetCursorY = getTerrainFloorElevation(clampedHover.x, clampedHover.z, curPy);
           cursorMarkerGroupRef.current.position.y += (targetCursorY + 0.05 - cursorMarkerGroupRef.current.position.y) * 0.45;
           cursorMarkerGroupRef.current.rotation.y += 0.03;
           cursorMarkerGroupRef.current.rotation.x = 0;
@@ -3928,6 +4013,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       <SutraReaderModal
         isOpen={isSutraReaderOpen}
         onClose={() => {
+          isSutraReaderOpenRef.current = false;
           setIsSutraReaderOpen(false);
           monkPoseRef.current = 'STAND';
           useZenBridge.getState().setMonkPose('STAND');

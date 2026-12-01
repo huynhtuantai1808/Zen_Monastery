@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, ChevronLeft, ChevronRight, Sparkles, CheckCircle2 } from 'lucide-react';
 import { BUDDHIST_SUTRAS, getAllSutras, type SutraScripture, type SutraChapter } from '../data/buddhistSutras';
 import { soundEngine } from '../services/audioEngine';
@@ -20,6 +20,21 @@ export const SutraReaderModal: React.FC<SutraReaderModalProps> = ({
   const [selectedSutraId, setSelectedSutraId] = useState<string>(initialSutraId);
   const [currentChapterIdx, setCurrentChapterIdx] = useState<number>(0);
   const [completedSutras, setCompletedSutras] = useState<Record<string, boolean>>({});
+  const [completionFeedback, setCompletionFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setCompletionFeedback(null);
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -27,16 +42,19 @@ export const SutraReaderModal: React.FC<SutraReaderModalProps> = ({
   const chapters: SutraChapter[] = currentSutra.chapters || [];
   const currentChapter: SutraChapter | undefined = chapters[currentChapterIdx] || chapters[0];
   const isFinalChapter = currentChapterIdx === chapters.length - 1;
+  const isCurrentSutraCompleted = Boolean(completedSutras[currentSutra.id]);
 
   const handleSelectSutra = (sutraId: string) => {
     setSelectedSutraId(sutraId);
     setCurrentChapterIdx(0);
+    setCompletionFeedback(null);
     soundEngine.playWoodenFish();
   };
 
   const handleNextChapter = () => {
     if (currentChapterIdx < chapters.length - 1) {
       setCurrentChapterIdx((prev) => prev + 1);
+      setCompletionFeedback(null);
       soundEngine.playWoodenFish();
     }
   };
@@ -44,20 +62,26 @@ export const SutraReaderModal: React.FC<SutraReaderModalProps> = ({
   const handlePrevChapter = () => {
     if (currentChapterIdx > 0) {
       setCurrentChapterIdx((prev) => prev - 1);
+      setCompletionFeedback(null);
       soundEngine.playWoodenFish();
     }
   };
 
   const handleCompleteSutra = () => {
     soundEngine.playSingingBowl();
-    setCompletedSutras((prev) => ({ ...prev, [currentSutra.id]: true }));
-    if (onCompleteSutra) {
-      onCompleteSutra(
-        currentSutra.id,
-        currentSutra.meritPoints,
-        currentSutra.wisdomPoints,
-        currentSutra.peacePoints
-      );
+    if (!isCurrentSutraCompleted) {
+      setCompletedSutras((prev) => ({ ...prev, [currentSutra.id]: true }));
+      setCompletionFeedback('✨ Viên mãn thời khóa! Đã hồi hướng công đức và trí tuệ từ bộ kinh này.');
+      if (onCompleteSutra) {
+        onCompleteSutra(
+          currentSutra.id,
+          currentSutra.meritPoints,
+          currentSutra.wisdomPoints,
+          currentSutra.peacePoints
+        );
+      }
+    } else {
+      setCompletionFeedback('🪷 Hoan hỷ ôn tụng lại kinh điển! (Công đức bộ kinh này đã được ghi nhận trong phiên chơi)');
     }
   };
 
@@ -167,6 +191,13 @@ export const SutraReaderModal: React.FC<SutraReaderModalProps> = ({
                   "{currentChapter.zenInsight}"
                 </p>
               </div>
+            </div>
+          )}
+
+          {completionFeedback && (
+            <div className="p-3.5 rounded-xl bg-amber-500/15 border border-amber-400/50 text-amber-200 text-sm font-sans flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>{completionFeedback}</span>
             </div>
           )}
         </div>

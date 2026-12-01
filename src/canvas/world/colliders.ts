@@ -118,13 +118,13 @@ export const MONASTERY_OBSTACLES: MonasteryObstacle[] = [
   { type: 'circle', x: 4.5, z: 22.0, r: 0.65, name: 'Incense Table R' },
 
   // 3. Bảo Tháp Men Ngọc (Zone 3 Jade Pagoda at 38, -20)
-  // 3.1. Khối Chân Đế & Cánh Đài Sen Tam Cấp (Khóa cứng mọi phía ở tầng trệt Y < 3.2m, ngăn hoàn toàn trèo lên thềm/xuyên tường)
+  // 3.1. Khối Chân Đế & Cánh Đài Sen Tam Cấp (Khóa cứng mọi phía ở tầng trệt Y < 2.95m, cho phép đi lại trên thềm Y = 3.0m)
   // Cánh Tây đài sen (Base West Wing)
-  { type: 'box', minX: 28.5, maxX: 35.8, minZ: -29.5, maxZ: -10.8, maxY: 3.2, name: 'Pagoda Base West Wing' },
+  { type: 'box', minX: 28.5, maxX: 35.8, minZ: -29.5, maxZ: -10.8, maxY: 2.95, name: 'Pagoda Base West Wing' },
   // Cánh Đông đài sen (Base East Wing)
-  { type: 'box', minX: 40.2, maxX: 47.5, minZ: -29.5, maxZ: -10.8, maxY: 3.2, name: 'Pagoda Base East Wing' },
+  { type: 'box', minX: 40.2, maxX: 47.5, minZ: -29.5, maxZ: -10.8, maxY: 2.95, name: 'Pagoda Base East Wing' },
   // Hậu chẩm phía Bắc đài sen (Base North Back)
-  { type: 'box', minX: 35.8, maxX: 40.2, minZ: -29.5, maxZ: -26.0, maxY: 3.2, name: 'Pagoda Base North Back' },
+  { type: 'box', minX: 35.8, maxX: 40.2, minZ: -29.5, maxZ: -26.0, maxY: 2.95, name: 'Pagoda Base North Back' },
   // Má bậc thang tam cấp hai bên lối lên phía Nam (Stairs Curbs)
   { type: 'box', minX: 35.0, maxX: 35.8, minZ: -10.8, maxZ: -7.5, name: 'Pagoda Step Curb Left' },
   { type: 'box', minX: 40.2, maxX: 41.0, minZ: -10.8, maxZ: -7.5, name: 'Pagoda Step Curb Right' },
@@ -147,7 +147,7 @@ export const MONASTERY_OBSTACLES: MonasteryObstacle[] = [
   { type: 'circle', x: 38.0, z: -8.0, r: 0.6, name: 'Pagoda Incense Burner' },
 
   // 4. Tháp Chuông Cổ Tự (Zone 4 Bell Tower at -26, -20)
-  { type: 'box', minX: -30.0, maxX: -22.0, minZ: -24.0, maxZ: -16.0, maxY: 0.85, name: 'Bell Tower Podium Base' },
+  { type: 'box', minX: -30.0, maxX: -22.0, minZ: -24.0, maxZ: -17.2, maxY: 0.85, name: 'Bell Tower Podium Base' },
   // Raised stone platform with open archways (columns at 4 corners)
   { type: 'circle', x: -28.8, z: -22.8, r: 0.65, name: 'Bell Tower Col NW' },
   { type: 'circle', x: -23.2, z: -22.8, r: 0.65, name: 'Bell Tower Col NE' },
@@ -203,10 +203,16 @@ export const MONASTERY_OBSTACLES: MonasteryObstacle[] = [
   // Lan can phía Nam chừa lối bậc tam cấp 8m ở giữa X in [29.0, 37.0]
   { type: 'box', minX: 19.8, maxX: 29.0, minZ: 28.6, maxZ: 29.6, name: 'Guanyin Plaza Railing South West' },
   { type: 'box', minX: 37.0, maxX: 46.2, minZ: 28.6, maxZ: 29.6, name: 'Guanyin Plaza Railing South East' },
+  // Má bậc thang tam cấp hai bên lối lên Tây & Nam của Quán Âm Đại Điện (T032)
+  { type: 'box', minX: 17.4, maxX: 20.0, minZ: 37.2, maxZ: 38.0, name: 'Guanyin West Stair Curb South' },
+  { type: 'box', minX: 17.4, maxX: 20.0, minZ: 46.0, maxZ: 46.8, name: 'Guanyin West Stair Curb North' },
+  { type: 'box', minX: 28.2, maxX: 29.0, minZ: 26.4, maxZ: 29.0, name: 'Guanyin South Stair Curb West' },
+  { type: 'box', minX: 37.0, maxX: 37.8, minZ: 26.4, maxZ: 29.0, name: 'Guanyin South Stair Curb East' },
 
   // 6. Dãy Hành Lang Cột Gỗ Lim (Zone 6 Corridor at X: 15 to 21, Z: -3 to 30)
-  // East wall boundary behind the open corridor
-  { type: 'box', minX: 20.8, maxX: 22.5, minZ: -3.5, maxZ: 30.5, name: 'East Corridor Wall' },
+  // East wall boundaries leaving central portal open (Z in [4.5, 21.5]) into Zone 9 Tàng Kinh Các
+  { type: 'box', minX: 20.8, maxX: 22.5, minZ: -3.5, maxZ: 4.5, name: 'East Corridor Wall North' },
+  { type: 'box', minX: 20.8, maxX: 22.5, minZ: 21.5, maxZ: 30.5, name: 'East Corridor Wall South' },
   // Outer row of timber pillars along the courtyard
   { type: 'circle', x: 15.2, z: -2.0, r: 0.45, name: 'Corridor Pillar 1' },
   { type: 'circle', x: 15.2, z: 4.5, r: 0.45, name: 'Corridor Pillar 2' },
@@ -263,20 +269,25 @@ export const MONASTERY_OBSTACLES: MonasteryObstacle[] = [
   { type: 'circle', x: -14.5, z: -6.5, r: 1.1, name: 'Sanctuary Great Bell' },
   { type: 'circle', x: 14.5, z: -6.5, r: 1.1, name: 'Sanctuary Thunder Drum' },
 
-  // 8. Thiền Trà Quán (Zone 8 Tea Pavilion at -24, 6)
-  { type: 'box', minX: -30.0, maxX: -18.0, minZ: 0.0, maxZ: 12.0, maxY: 0.49, name: 'Tea Pavilion Base' },
+  // 8. Thiền Trà Quán (Zone 8 Tea Pavilion at -24, 6) - Open-entry wooden deck at Y = 0.49m
   { type: 'circle', x: -24.0, z: 6.0, r: 1.5, name: 'Tea Stone Table' },
   { type: 'circle', x: -28.0, z: 1.5, r: 0.6, name: 'Tea Pillar NW' },
   { type: 'circle', x: -20.0, z: 1.5, r: 0.6, name: 'Tea Pillar NE' },
   { type: 'circle', x: -28.0, z: 10.5, r: 0.6, name: 'Tea Pillar SW' },
   { type: 'circle', x: -20.0, z: 10.5, r: 0.6, name: 'Tea Pillar SE' },
 
-  // 9. Tàng Kinh Các (Zone 9 Scripture Library at 28.5, 13)
-  { type: 'box', minX: 23.0, maxX: 35.0, minZ: 5.0, maxZ: 21.0, maxY: 0.58, name: 'Library Base' },
-  { type: 'box', minX: 26.5, maxX: 28.2, minZ: 9.0, maxZ: 17.0, name: 'Scripture Bookshelf East' },
-  { type: 'box', minX: 23.5, maxX: 27.5, minZ: 8.2, maxZ: 9.2, name: 'Scripture Bookshelf North' },
-  { type: 'box', minX: 23.5, maxX: 27.5, minZ: 16.8, maxZ: 17.8, name: 'Scripture Bookshelf South' },
-  { type: 'box', minX: 23.2, maxX: 24.4, minZ: 11.8, maxZ: 14.2, name: 'Sutra Reading Desk' },
+  // 9. Tàng Kinh Các (Zone 9 Scripture Library centered at 28.5, 13.0)
+  // Outer walls & portal posts (leaving West portal Z in [8.5, 17.5] open to East Corridor)
+  { type: 'box', minX: 21.5, maxX: 35.7, minZ: 3.8, maxZ: 4.8, name: 'Library North Wall' },
+  { type: 'box', minX: 21.5, maxX: 35.7, minZ: 21.2, maxZ: 22.2, name: 'Library South Wall' },
+  { type: 'box', minX: 34.8, maxX: 35.8, minZ: 3.8, maxZ: 22.2, name: 'Library East Wall' },
+  { type: 'box', minX: 21.3, maxX: 22.1, minZ: 3.8, maxZ: 8.6, name: 'Library West Wing North' },
+  { type: 'box', minX: 21.3, maxX: 22.1, minZ: 17.4, maxZ: 22.2, name: 'Library West Wing South' },
+  // 4-tier Lim Wood Sutra Bookshelves & Central Low Sutra Reading Desk
+  { type: 'box', minX: 33.1, maxX: 34.3, minZ: 7.5, maxZ: 18.5, name: 'Scripture Bookshelf East' },
+  { type: 'box', minX: 25.4, maxX: 32.6, minZ: 5.0, maxZ: 6.2, name: 'Scripture Bookshelf North' },
+  { type: 'box', minX: 25.4, maxX: 32.6, minZ: 19.8, maxZ: 21.0, name: 'Scripture Bookshelf South' },
+  { type: 'box', minX: 27.4, maxX: 28.6, minZ: 11.7, maxZ: 14.3, name: 'Sutra Reading Desk' },
 
   // 10. Hậu Viện Sơn Tự (Zone 10 Back Garden: X in [-51.5, 51.5], Z in [-58, -34])
   // 10.1. Nhà Bếp Chùa (Hương Tích Trù: X in [-21.0, -5.0], Z in [-54.5, -43.5])
@@ -330,39 +341,41 @@ export const MONASTERY_OBSTACLES: MonasteryObstacle[] = [
   // Thùng gỗ chứa nước sạch bên thềm giếng
   { type: 'circle', x: 14.4, z: -44.8, r: 0.75, name: 'Water Tub Dais' },
 
-  // 10.4. Hàng Trúc Xanh (Thanh Trúc Uyển: hai dải trúc dày đặc hai bên lối đi lát đá)
-  // Hàng Tây: Tách đoạn Bắc & Đoạn Nam mở lối ngang 4.8m sang Bếp và Kho Củi
+  // 10.4. Hàng Trúc Xanh (Thanh Trúc Uyển: hai dải trúc phía Bắc & cánh ngoài sân sau, chừa trống hoàn toàn khu Hậu Điện)
   { type: 'box', minX: -6.0, maxX: -4.4, minZ: -53.5, maxZ: -49.0, name: 'Bamboo Alley West North' },
-  { type: 'box', minX: -6.0, maxX: -4.4, minZ: -44.2, maxZ: -34.5, name: 'Bamboo Alley West South' },
-  // Hàng Đông: Tách đoạn Bắc & Đoạn Nam mở lối ngang 4.8m sang Giếng Ngọc Cổ
   { type: 'box', minX: 4.4, maxX: 6.0, minZ: -53.5, maxZ: -49.0, name: 'Bamboo Alley East North' },
-  { type: 'box', minX: 4.4, maxX: 6.0, minZ: -44.2, maxZ: -34.5, name: 'Bamboo Alley East South' },
+  { type: 'circle', x: -18.5, z: -39.8, r: 1.0, name: 'Hau Dien Outer Bamboo West' },
+  { type: 'circle', x: 18.5, z: -39.8, r: 1.0, name: 'Hau Dien Outer Bamboo East' },
   // Rặng trúc chắn gió phía sau kho và tường bao Bắc
   { type: 'box', minX: -14.0, maxX: -9.5, minZ: -57.5, maxZ: -54.0, name: 'Back Bamboo Fringe West' },
   { type: 'box', minX: 16.0, maxX: 24.0, minZ: -57.5, maxZ: -54.0, name: 'Back Bamboo Fringe East' },
 
-  // 11. HẬU ĐIỆN / NHÀ TỔ (Zone 11 Grand Ancestral Hall Complex: Center X: 0, Z: -37.0)
+  // 11. HẬU ĐIỆN / NHÀ TỔ (Zone 11 Grand Ancestral Hall Complex: Center X: 0, Z: -39.8, Podium Z in [-43.0, -36.6])
   // Bàn thờ Tổ Sư Bồ Đề Đạt Ma & Tôn Tượng
-  { type: 'box', minX: -2.2, maxX: 2.2, minZ: -39.4, maxZ: -37.8, name: 'Patriarch Bodhidharma Altar' },
+  { type: 'box', minX: -2.0, maxX: 2.0, minZ: -42.0, maxZ: -40.7, name: 'Patriarch Bodhidharma Altar' },
   // Đôi Hạc Ngự Quy hai bên bàn thờ Tổ
-  { type: 'circle', x: -2.2, z: -38.6, r: 0.55, name: 'Ancestral Crane Left' },
-  { type: 'circle', x: 2.2, z: -38.6, r: 0.55, name: 'Ancestral Crane Right' },
-  // Đại lư hương đồng tam bảo trước hương án
-  { type: 'circle', x: 0.0, z: -36.6, r: 0.65, name: 'Ancestral Bronze Burner' },
-  // Tường hậu Hậu Điện (phía Bắc: Z = -39.6)
-  { type: 'box', minX: -7.5, maxX: 7.5, minZ: -40.6, maxZ: -39.5, name: 'Hau Dien Back Wall' },
-  // Tường hồi cánh Tây
-  { type: 'box', minX: -8.6, maxX: -7.5, minZ: -40.5, maxZ: -33.5, name: 'Hau Dien West Wall' },
-  // Tường hồi cánh Đông
-  { type: 'box', minX: 7.5, maxX: 8.6, minZ: -40.5, maxZ: -33.5, name: 'Hau Dien East Wall' },
+  { type: 'circle', x: -2.2, z: -41.2, r: 0.50, name: 'Ancestral Crane Left' },
+  { type: 'circle', x: 2.2, z: -41.2, r: 0.50, name: 'Ancestral Crane Right' },
+  // Đại lư hương đồng tam bảo trước hương án (altar at -41.3 + burner at +0.9 -> -40.4)
+  { type: 'circle', x: 0.0, z: -40.4, r: 0.55, name: 'Ancestral Bronze Burner' },
+  // Tường hậu Hậu Điện (phía Bắc: Z = -42.0, mở lối sau hoặc tường kín sau án thờ)
+  { type: 'box', minX: -7.5, maxX: -2.2, minZ: -42.3, maxZ: -41.7, name: 'Hau Dien Back Wall West' },
+  { type: 'box', minX: 2.2, maxX: 7.5, minZ: -42.3, maxZ: -41.7, name: 'Hau Dien Back Wall East' },
+  { type: 'box', minX: -2.2, maxX: 2.2, minZ: -42.3, maxZ: -41.8, name: 'Hau Dien Back Wall Center' },
+  // Tường hồi cánh Tây & Đông
+  { type: 'box', minX: -8.6, maxX: -7.0, minZ: -43.0, maxZ: -36.6, name: 'Hau Dien West Wall' },
+  { type: 'box', minX: 7.0, maxX: 8.6, minZ: -43.0, maxZ: -36.6, name: 'Hau Dien East Wall' },
   // Lan can đá phía Nam (chừa cửa rộng 5.2m ở giữa: X in [-2.6, 2.6])
-  { type: 'box', minX: -8.6, maxX: -2.6, minZ: -34.0, maxZ: -33.2, name: 'Hau Dien South Balustrade West' },
-  { type: 'box', minX: 2.6, maxX: 8.6, minZ: -34.0, maxZ: -33.2, name: 'Hau Dien South Balustrade East' },
-  // Hàng cột cái gỗ lim
-  { type: 'circle', x: -6.8, z: -34.4, r: 0.42, name: 'Hau Dien Pillar SW' },
-  { type: 'circle', x: -4.1, z: -34.4, r: 0.42, name: 'Hau Dien Pillar S1' },
-  { type: 'circle', x: 4.1, z: -34.4, r: 0.42, name: 'Hau Dien Pillar S2' },
-  { type: 'circle', x: 6.8, z: -34.4, r: 0.42, name: 'Hau Dien Pillar SE' },
+  { type: 'box', minX: -8.6, maxX: -2.6, minZ: -37.1, maxZ: -36.4, name: 'Hau Dien South Balustrade West' },
+  { type: 'box', minX: 2.6, maxX: 8.6, minZ: -37.1, maxZ: -36.4, name: 'Hau Dien South Balustrade East' },
+  // Lan can đá phía Bắc (chừa cửa sau rộng 4.2m ở giữa: X in [-2.1, 2.1])
+  { type: 'box', minX: -8.6, maxX: -2.1, minZ: -43.1, maxZ: -42.5, name: 'Hau Dien North Balustrade West' },
+  { type: 'box', minX: 2.1, maxX: 8.6, minZ: -43.1, maxZ: -42.5, name: 'Hau Dien North Balustrade East' },
+  // Hàng cột cái gỗ lim mặt tiền
+  { type: 'circle', x: -6.8, z: -37.6, r: 0.40, name: 'Hau Dien Pillar SW' },
+  { type: 'circle', x: -4.1, z: -37.6, r: 0.40, name: 'Hau Dien Pillar S1' },
+  { type: 'circle', x: 4.1, z: -37.6, r: 0.40, name: 'Hau Dien Pillar S2' },
+  { type: 'circle', x: 6.8, z: -37.6, r: 0.40, name: 'Hau Dien Pillar SE' },
 ];
 
 const _collisionResult: { x: number; z: number } = { x: 0, z: 0 };
@@ -382,9 +395,9 @@ function _resolveSingleMonkCollision(
   for (let iteration = 0; iteration < 4; iteration++) {
     for (let i = 0; i < MONASTERY_OBSTACLES.length; i++) {
       const obs = MONASTERY_OBSTACLES[i];
-      // Tolerant vertical window so stepping up/down stairs doesn't bypass collision barriers
-      if (obs.minY !== undefined && py < obs.minY - 0.8) continue;
-      if (obs.maxY !== undefined && py > obs.maxY + 1.2) continue;
+      // Vertical bounds check: allow standing on elevated platforms when py >= obs.maxY, block lower floors
+      if (obs.minY !== undefined && py < obs.minY - 0.15) continue;
+      if (obs.maxY !== undefined && py >= obs.maxY) continue;
 
       if (obs.type === 'circle') {
         const dx = curX - obs.x;
@@ -523,8 +536,8 @@ export function getTerrainFloorElevation(x: number, z: number, currentY: number 
   }
 
   // 1. Đại Hùng Bảo Điện (Zone 7 Main Sanctuary Complex)
-  // Sanctuary complex centered at (0, -16), podium spans X in [-22.5, 22.5], Z in [-34.0, 5.5]
-  if (x >= -23.5 && x <= 23.5 && z >= -34.0 && z <= 6.5) {
+  // Sanctuary complex centered at (0, -16), podium spans X in [-22.5, 22.5], Z in [-32.8, 5.5]
+  if (x >= -23.5 && x <= 23.5 && z >= -32.8 && z <= 6.5) {
     // 1.1. Lên tam cấp tiền điện & bậc thang sảnh chính (Z từ 6.0 giảm dần đến -0.5)
     if (z >= -0.5 && z <= 6.0) {
       const t = Math.max(0.0, Math.min(1.0, (6.0 - z) / 6.5));
@@ -646,13 +659,18 @@ export function getTerrainFloorElevation(x: number, z: number, currentY: number 
     if (Math.hypot(x - 12.0, z - (-46.0)) <= 2.8) {
       return 0.46;
     }
-    // Hậu Điện / Nhà Tổ (Zone 11 Grand Ancestral Hall: X in [-8.6, 8.6], Z in [-40.5, -34.0])
-    if (x >= -8.6 && x <= 8.6 && z >= -40.5 && z <= -34.0) {
+    // Hậu Điện / Nhà Tổ (Zone 11 Grand Ancestral Hall: Center Z = -39.8, Podium X in [-8.6, 8.6], Z in [-43.0, -36.6])
+    if (x >= -8.6 && x <= 8.6 && z >= -43.0 && z <= -36.6) {
       return 0.58;
     }
-    // Bậc tam cấp trước Hậu Điện (X in [-2.8, 2.8], Z in [-34.0, -32.2])
-    if (Math.abs(x) <= 2.8 && z >= -34.0 && z <= -32.2) {
-      const t = (z - -32.2) / (-34.0 - -32.2);
+    // Bậc tam cấp trước Hậu Điện (X in [-2.8, 2.8], Z in [-36.6, -35.4])
+    if (Math.abs(x) <= 2.8 && z >= -36.6 && z <= -35.4) {
+      const t = (-35.4 - z) / (-35.4 - -36.6);
+      return 0.42 + t * 0.16;
+    }
+    // Bậc tam cấp sau Hậu Điện (X in [-2.3, 2.3], Z in [-44.2, -43.0])
+    if (Math.abs(x) <= 2.3 && z >= -44.2 && z <= -43.0) {
+      const t = (z - -44.2) / (-43.0 - -44.2);
       return 0.42 + t * 0.16;
     }
 
@@ -800,17 +818,17 @@ export const TEMPLE_ZONES: TempleZoneInfo[] = [
   {
     id: 'library',
     name: '9. Tàng Kinh Các',
-    subtitle: 'Tàng Kinh Các • Kệ sách cổ & bàn trà thư pháp',
+    subtitle: 'Tàng Kinh Các • Kệ sách cổ & bàn đọc kinh điển',
     dimensions: '14 × 18 m',
     icon: '📜',
-    desc: 'Tàng Kinh Các lưu giữ kinh điển, giá sách chạm trần, nghiên mực và ấm trà gốm mộc mạc.',
-    pos: { x: 21.5, y: 0.42, z: 13.0 },
+    desc: 'Tàng Kinh Các lưu giữ kinh điển, giá sách chạm trần, nghiên mực, đèn hoa sen và bàn đọc kinh thiền.',
+    pos: { x: 26.5, y: 0.58, z: 13.0 },
     actionKey: 'LIBRARY',
     camera: { yaw: 1.35, pitch: -0.05, dist: 6.5, mode: 'THIRD_PERSON' },
     facingAngle: Math.PI / 2,
     tourAction: 'STAND',
     tourSound: 'chime',
-    navWaypoints: [{ x: 24, z: 4 }, { x: 21.5, z: 13 }],
+    navWaypoints: [{ x: 17.5, z: 13 }, { x: 21.8, z: 13 }, { x: 26.5, z: 13 }],
   },
   {
     id: 'corridor',
@@ -834,13 +852,13 @@ export const TEMPLE_ZONES: TempleZoneInfo[] = [
     dimensions: '56 × 24 m • Tôn cao 0.58m',
     icon: '🏛️',
     desc: 'Không gian Hậu Điện uy nghiêm thờ Tổ Sư Bồ Đề Đạt Ma với đôi hạc ngự quy, hoành phi Vạn Đức Tôn Tổ, kết nối vườn thiền sỏi trắng, Nhà Bếp Hương Tích Trù và Giếng Ngọc Cổ.',
-    pos: { x: 0.0, y: 0.58, z: -37.0 },
+    pos: { x: 0.0, y: 0.58, z: -39.2 },
     actionKey: 'BACK_GARDEN',
     camera: { yaw: 0, pitch: -0.15, dist: 9.0, mode: 'THIRD_PERSON' },
     facingAngle: Math.PI,
     tourAction: 'INCENSE_BOW',
     tourSound: 'bowl',
-    navWaypoints: [{ x: 0, z: -32 }, { x: 0, z: -37 }],
+    navWaypoints: [{ x: 0, z: -34.6 }, { x: 0, z: -39.2 }],
   },
   {
     id: 'guanyin_hall',

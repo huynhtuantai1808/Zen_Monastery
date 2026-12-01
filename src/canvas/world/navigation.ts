@@ -26,9 +26,9 @@ export function isPointObstructed(
 ): boolean {
   for (let i = 0; i < MONASTERY_OBSTACLES.length; i++) {
     const obs = MONASTERY_OBSTACLES[i];
-    // Relaxed vertical tolerance to prevent stair elevation gaps
-    if (obs.minY !== undefined && currentY < obs.minY - 0.8) continue;
-    if (obs.maxY !== undefined && currentY > obs.maxY + 1.2) continue;
+    // Vertical bounds check: allow standing on elevated platforms when currentY >= obs.maxY
+    if (obs.minY !== undefined && currentY < obs.minY - 0.15) continue;
+    if (obs.maxY !== undefined && currentY >= obs.maxY) continue;
 
     if (obs.type === 'circle') {
       const d = Math.hypot(px - obs.x, pz - obs.z);
@@ -106,8 +106,8 @@ export function clampNavTargetToWalkable(
   for (let iter = 0; iter < 4; iter++) {
     for (let i = 0; i < MONASTERY_OBSTACLES.length; i++) {
       const obs = MONASTERY_OBSTACLES[i];
-      if (obs.minY !== undefined && currentY < obs.minY - 0.8) continue;
-      if (obs.maxY !== undefined && currentY > obs.maxY + 1.2) continue;
+      if (obs.minY !== undefined && currentY < obs.minY - 0.15) continue;
+      if (obs.maxY !== undefined && currentY >= obs.maxY) continue;
 
       if (obs.type === 'circle') {
         const dx = out.x - obs.x;
@@ -165,8 +165,8 @@ export function hasLineOfSight(
 
   for (let i = 0; i < MONASTERY_OBSTACLES.length; i++) {
     const obs = MONASTERY_OBSTACLES[i];
-    if (obs.minY !== undefined && currentY < obs.minY - 0.8) continue;
-    if (obs.maxY !== undefined && currentY > obs.maxY + 1.2) continue;
+    if (obs.minY !== undefined && currentY < obs.minY - 0.15) continue;
+    if (obs.maxY !== undefined && currentY >= obs.maxY) continue;
 
     if (obs.type === 'circle') {
       const cx = obs.x;
@@ -356,13 +356,13 @@ export const NAV_NODES: Record<string, NavNode> = {
   },
   library_front: {
     id: 'library_front',
-    x: 21.5,
+    x: 20.4,
     z: 13,
     neighbors: ['east_corridor_mid', 'library_desk'],
   },
   library_desk: {
     id: 'library_desk',
-    x: 22.4,
+    x: 26.5,
     z: 13,
     neighbors: ['library_front'],
   },
@@ -421,14 +421,20 @@ export const NAV_NODES: Record<string, NavNode> = {
   hau_dien_front: {
     id: 'hau_dien_front',
     x: 0,
-    z: -32.5,
+    z: -34.6,
     neighbors: ['back_terrace_center', 'back_avenue_south', 'hau_dien_interior'],
   },
   hau_dien_interior: {
     id: 'hau_dien_interior',
     x: 0,
-    z: -36.2,
-    neighbors: ['hau_dien_front', 'back_avenue_south'],
+    z: -39.2,
+    neighbors: ['hau_dien_front', 'hau_dien_rear', 'back_avenue_south'],
+  },
+  hau_dien_rear: {
+    id: 'hau_dien_rear',
+    x: 0,
+    z: -44.2,
+    neighbors: ['hau_dien_interior', 'back_avenue_mid', 'wood_shed_front'],
   },
   back_avenue_south: {
     id: 'back_avenue_south',
