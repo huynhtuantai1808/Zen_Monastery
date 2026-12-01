@@ -851,3 +851,98 @@ export function createTueTinhFaceTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/**
+ * BIA ĐÁ SƠN TỰ THẠCH ĐẠO: "SƠN TỰ THẠCH ĐẠO" & "NHẤT BỘ NHẤT LIÊN HOA"
+ */
+export function createMountainStelePlaqueTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 768;
+  const ctx = c.getContext('2d')!;
+
+  // Dark carved basalt/granite tablet background
+  const bg = ctx.createLinearGradient(0, 0, 0, 768);
+  bg.addColorStop(0, '#1e293b');
+  bg.addColorStop(0.5, '#293548');
+  bg.addColorStop(1, '#1c2432');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 512, 768);
+
+  // Outer carved stone border
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(14, 14, 484, 740);
+
+  // Gilded inner lotus-temple frame
+  ctx.strokeStyle = '#f59e0b';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(30, 30, 452, 708);
+
+  ctx.strokeStyle = '#fde68a';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(40, 40, 432, 688);
+
+  // Subtle carved lotus emblem at top center
+  ctx.save();
+  ctx.translate(256, 108);
+  ctx.fillStyle = '#fbbf24';
+  for (let i = -2; i <= 2; i++) {
+    ctx.save();
+    ctx.rotate(i * 0.24);
+    ctx.beginPath();
+    ctx.ellipse(0, -18, 8, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = '#f59e0b';
+  ctx.beginPath();
+  ctx.ellipse(0, 6, 26, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Horizontal Plaque Title
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fde047';
+  ctx.strokeStyle = '#78350f';
+  ctx.lineWidth = 4;
+  ctx.font = 'bold 34px Georgia, serif';
+  ctx.strokeText('SƠN TỰ THẠCH ĐẠO', 256, 178);
+  ctx.fillText('SƠN TỰ THẠCH ĐẠO', 256, 178);
+
+  // Gold divider rule
+  ctx.strokeStyle = '#f59e0b';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(96, 212);
+  ctx.lineTo(416, 212);
+  ctx.stroke();
+
+  // Vertical Classical Calligraphy Characters (一步一蓮華)
+  const chars = ['一', '步', '一', '蓮', '華'];
+  ctx.font = 'bold 64px "Times New Roman", serif';
+  chars.forEach((ch, idx) => {
+    const cy = 282 + idx * 78;
+    ctx.strokeStyle = '#451a03';
+    ctx.lineWidth = 6;
+    ctx.strokeText(ch, 256, cy);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText(ch, 256, cy);
+  });
+
+  // Vietnamese Dharma Footer
+  ctx.font = 'bold 24px Georgia, serif';
+  ctx.fillStyle = '#fcd34d';
+  ctx.fillText('NHẤT BỘ NHẤT LIÊN HOA', 256, 676);
+
+  ctx.font = 'italic 18px Georgia, serif';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillText('Bước chân an lạc • Tâm hướng Phật đài', 256, 710);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 4;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+

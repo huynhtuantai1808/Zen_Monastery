@@ -298,6 +298,33 @@ export const MONASTERY_OBSTACLES: MonasteryObstacle[] = [
   { type: 'box', minX: 25.4, maxX: 32.6, minZ: 19.8, maxZ: 21.0, name: 'Scripture Bookshelf South' },
   { type: 'box', minX: 27.4, maxX: 28.6, minZ: 11.7, maxZ: 14.3, name: 'Sutra Reading Desk' },
 
+  // 9.5. Đường Bậc Đá Sơn Tự & Đài Vọng Tháp (Zone 7 Mountain Stone Stairs at X in [25.4, 36.2], Z in [-7.6, +1.5])
+  // Cặp Trụ Biểu Nhị Trụ Đá đón khách lối Nam (Z = +0.8, chừa thông thủy lối lên X in [27.05, 31.95])
+  { type: 'circle', x: 26.4, z: 0.8, r: 0.72, name: 'Stairs Gate Pillar W' },
+  { type: 'circle', x: 32.6, z: 0.8, r: 0.72, name: 'Stairs Gate Pillar E' },
+  // 2 Trụ đèn đá cổ ngoài chân thang Nam & Đông
+  { type: 'circle', x: 25.6, z: -0.6, r: 0.52, name: 'Stairs South Lantern W' },
+  { type: 'circle', x: 33.4, z: -0.6, r: 0.52, name: 'Stairs South Lantern E' },
+  { type: 'circle', x: 36.0, z: -6.75, r: 0.52, name: 'Stairs East Lantern N' },
+  { type: 'circle', x: 36.0, z: -2.85, r: 0.52, name: 'Stairs East Lantern S' },
+  // 2 Cột cờ Phật giáo ngũ sắc chân cổng Nam
+  { type: 'circle', x: 25.7, z: 0.8, r: 0.42, name: 'Stairs South Flagpole W' },
+  { type: 'circle', x: 33.3, z: 0.8, r: 0.42, name: 'Stairs South Flagpole E' },
+  // Lan can & thành thang đá hai bên Nhịp Thang Nam (kéo kín tới bệ trống rồng Z = 1.65 & góc đài)
+  { type: 'box', minX: 26.05, maxX: 26.75, minZ: -2.85, maxZ: 1.68, name: 'Stairs South Curb W' },
+  { type: 'box', minX: 32.25, maxX: 32.95, minZ: -3.15, maxZ: 1.68, name: 'Stairs South Curb E' },
+  // Lan can bảo vệ mép Tây & Bắc Đài Vọng Tháp (ngăn đi xuyên/tụt từ sân hoặc rơi mép đài)
+  { type: 'box', minX: 25.7, maxX: 26.3, minZ: -7.45, maxZ: -2.65, name: 'Stairs Terrace Rail W' },
+  { type: 'box', minX: 25.8, maxX: 33.2, minZ: -7.5, maxZ: -6.9, name: 'Stairs Terrace Rail N' },
+  // Lan can & thành thang đá hai bên Nhịp Thang Đông (chừa lối thông Z in [-6.35, -3.25] sang Bảo Tháp)
+  { type: 'box', minX: 33.0, maxX: 36.1, minZ: -6.95, maxZ: -6.38, name: 'Stairs East Curb N' },
+  { type: 'box', minX: 33.0, maxX: 36.1, minZ: -3.22, maxZ: -2.65, name: 'Stairs East Curb S' },
+  // Nội thất trên mặt Đài Vọng Tháp (Y = 1.62m): Bia Đá Sơn Tự, Lư Hương Đồng & 2 Tùng Bonsai
+  { type: 'box', minX: 28.1, maxX: 30.9, minZ: -7.2, maxZ: -6.3, minY: 1.3, name: 'Stairs Mountain Stele' },
+  { type: 'circle', x: 29.5, z: -5.85, r: 0.58, minY: 1.3, name: 'Stairs Terrace Censer' },
+  { type: 'circle', x: 26.9, z: -6.2, r: 0.62, minY: 1.3, name: 'Stairs Terrace Pine W' },
+  { type: 'circle', x: 32.1, z: -6.2, r: 0.62, minY: 1.3, name: 'Stairs Terrace Pine E' },
+
   // 10. Hậu Viện Sơn Tự (Zone 10 Back Garden: X in [-51.5, 51.5], Z in [-58, -34])
   // 10.1. Nhà Bếp Chùa (Hương Tích Trù: X in [-21.0, -5.0], Z in [-54.5, -43.5])
   // Tường Hậu (phía Bắc)
@@ -627,6 +654,22 @@ export function getTerrainFloorElevation(x: number, z: number, currentY: number 
     return 0.58;
   }
 
+  // 6.2. Đường Bậc Đá Sơn Tự & Đài Vọng Tháp (Zone 7 Mountain Stone Stairs)
+  // A. Nhịp Thang Nam (X in [26.8, 32.2], Z: +0.6 -> -2.8, cao độ 0.42 -> 1.62m)
+  if (x >= 26.8 && x <= 32.2 && z >= -2.8 && z <= 0.6) {
+    const stepT = Math.max(0.0, Math.min(1.0, (0.6 - z) / 3.4));
+    return 0.42 + stepT * (1.62 - 0.42);
+  }
+  // B. Đài Vọng Tháp trung tâm (X in [26.0, 33.0], Z in [-7.2, -2.8], Y = 1.62m)
+  if (x >= 26.0 && x <= 33.0 && z >= -7.2 && z <= -2.8) {
+    return 1.62;
+  }
+  // C. Nhịp Thang Đông nối xuống quảng trường Bảo Tháp (X: 33.0 -> 35.8, Z in [-6.4, -3.2], cao độ 1.62 -> 0.42m)
+  if (x >= 33.0 && x <= 35.8 && z >= -6.4 && z <= -3.2) {
+    const stepT = Math.max(0.0, Math.min(1.0, (35.8 - x) / 2.8));
+    return 0.42 + stepT * (1.62 - 0.42);
+  }
+
   // 6.8. Quán Âm Đại Điện & Quảng Trường Hành Hương Chiêm Bái (Zone 12 at Center X: 33.0, Z: 42.0)
   // Sảnh quảng trường đá cẩm thạch trắng tôn cao bề thế (Floor Y = 1.45m)
   if (x >= 17.4 && x <= 46.0 && z >= 26.4 && z <= 55.0) {
@@ -797,17 +840,17 @@ export const TEMPLE_ZONES: TempleZoneInfo[] = [
   {
     id: 'stairs',
     name: '7. Đường Bậc Đá Sơn Tự',
-    subtitle: 'Cầu thang bậc đá rồng rêu phong & cờ Phật giáo',
-    dimensions: '14 × 8 m',
+    subtitle: 'Trụ Biểu Đá • Đài Vọng Tháp • Bia Nhất Bộ Nhất Liên Hoa & Cờ Ngũ Sắc',
+    dimensions: '11 × 9 m',
     icon: '🪜',
-    desc: 'Bậc thang đá hoa cương rêu phong dài dốc dẫn lên lầu cao và Bảo Tháp sừng sững.',
-    pos: { x: 24.0, y: 0.42, z: -3.0 },
+    desc: 'Trục bậc thang đá xanh hai nhịp trang nghiêm có Nhị Trụ Biểu, lan can rồng chạm búp sen, cờ phướn ngũ sắc, đèn đá cổ và Bia Sơn Tự "Nhất Bộ Nhất Liên Hoa" dẫn lối sang Bảo Tháp Men Ngọc.',
+    pos: { x: 29.5, y: 1.62, z: -4.6 },
     actionKey: 'STAIRS',
-    camera: { yaw: 0.75, pitch: -0.22, dist: 7.5, mode: 'THIRD_PERSON' },
-    facingAngle: Math.PI * 0.75,
+    camera: { yaw: Math.PI - 0.35, pitch: -0.08, dist: 8.5, mode: 'THIRD_PERSON' },
+    facingAngle: Math.PI,
     tourAction: 'STAND',
     tourSound: 'woodfish',
-    navWaypoints: [{ x: 12, z: 3.5 }, { x: 24, z: -3 }],
+    navWaypoints: [{ x: 24.5, z: 2.2 }, { x: 29.5, z: 1.6 }, { x: 29.5, z: -4.6 }],
   },
   {
     id: 'tower',

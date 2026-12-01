@@ -82,6 +82,10 @@ import { createLotusPondEnsemble, type KoiFishData } from './world/buildings/lot
 import { createBackCourtyardEnsemble } from './world/buildings/backCourtyardEnsemble';
 import { createGuanyinShrineEnsemble, type GuanyinShrineReturnData } from './world/buildings/guanyinShrineEnsemble';
 import { createScriptureLibraryEnsemble } from './world/buildings/scriptureLibraryEnsemble';
+import {
+  createMountainStoneStairsEnsemble,
+  type MountainStoneStairsReturnData,
+} from './world/buildings/mountainStoneStairsEnsemble';
 import { createShrineNpcEnsemble, type ShrineNpcEnsembleResult } from './world/npcs/shrineNpcs';
 import { PilgrimageActionHud, type PilgrimageRitualType, GUANYIN_BLESSING_VERSES } from '../components/PilgrimageActionHud';
 import { SutraReaderModal } from '../components/SutraReaderModal';
@@ -391,6 +395,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
   // Quán Âm Đại Điện & Tôn Tượng Bạch Ngọc Chiêm Bái
   const guanyinShrineRef = useRef<GuanyinShrineReturnData | null>(null);
   const shrineNpcRef = useRef<ShrineNpcEnsembleResult | null>(null);
+  const mountainStairsRef = useRef<MountainStoneStairsReturnData | null>(null);
   const [inGuanyinShrineRange, setInGuanyinShrineRange] = useState(false);
   const [activePilgrimageRitual, setActivePilgrimageRitual] = useState<PilgrimageRitualType>('NONE');
   const [activeBlessingText, setActiveBlessingText] = useState<string | null>(null);
@@ -580,6 +585,60 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     });
 
     propsRef.current.onAddMerit(20, 50, 40, '🫖 Nhận Chén Trà Sen Từ Thị Giả');
+  }, []);
+
+  const handleChiemBaiBiaSonTu = useCallback(() => {
+    if (isIncenseBowingRef.current) return;
+    isIncenseBowingRef.current = true;
+    clearTargetPos();
+    isWalkingStateRef.current = false;
+
+    monkPoseRef.current = 'INCENSE_BOW';
+    useZenBridge.getState().setMonkPose('INCENSE_BOW');
+    useZenBridge.getState().setIsIncenseBowing(true);
+    soundEngine.playSingingBowl();
+
+    if (monkGroupRef.current) {
+      const curX = monkGroupRef.current.position.x;
+      const curZ = monkGroupRef.current.position.z;
+      const angle = Math.atan2(29.5 - curX, -6.75 - curZ);
+      monkGroupRef.current.rotation.set(0, angle, 0);
+      playerRotationRef.current = angle;
+    }
+
+    useZenBridge.getState().setTeaNpcDialogue({
+      speaker: 'Bia Đá Sơn Tự • Đài Vọng Tháp',
+      avatar: '🪨',
+      role: 'Sơn Tự Thạch Đạo',
+      text: 'Kính cẩn cúi đầu trước Bia Đá Sơn Tự uy nghiêm giữa tiếng chuông bát ngân vang.\n\nTrên bia khắc năm chữ vàng: "Nhất Bộ Nhất Liên Hoa" — nhắc nhở người hành hương mỗi bước đi lên bậc đá đều giữ trọn chánh niệm và lòng cung kính Tam Bảo.',
+      gatha: '🪷 Kệ Đường Bậc Đá:\n"Nhất bộ nhất liên hoa,\nTâm tịnh cảnh thái hòa.\nThềm đá rêu phong cũ,\nSoi sáng nẻo đường ra."',
+      dharmaTopic: 'Nhất Bộ Nhất Liên Hoa • Hành Hương Tĩnh Tâm',
+    });
+
+    propsRef.current.onAddMerit(20, 50, 40, '🙏 Chiêm Bái Bia Đá Sơn Tự');
+
+    setTimeout(() => {
+      isIncenseBowingRef.current = false;
+      useZenBridge.getState().setIsIncenseBowing(false);
+      monkPoseRef.current = 'STAND';
+      useZenBridge.getState().setMonkPose('STAND');
+    }, 2600);
+  }, [clearTargetPos]);
+
+  const handleThienHanhBacDa = useCallback(() => {
+    soundEngine.playWoodenFish();
+    soundEngine.playWindChime();
+
+    useZenBridge.getState().setTeaNpcDialogue({
+      speaker: 'Thiền Hành Sơn Tự',
+      avatar: '🪷',
+      role: 'Chánh Niệm Từng Bước Chân',
+      text: 'Thở vào tâm tĩnh lặng, thở ra bước thảnh thơi. Khi chậm rãi bước qua từng cấp bậc đá xanh hướng về Bảo Tháp Men Ngọc, mọi âu lo lắng xuống như sương mai tan trong nắng sớm.',
+      gatha: '📜 Kệ Thiền Hành:\n"Bước chân chạm đá xanh,\nGió thổi cờ phướn lành.\nLòng không vướng bận nữa,\nTự tại giữa non xanh."',
+      dharmaTopic: 'Thiền Hành Đường Bậc Đá Sơn Tự',
+    });
+
+    propsRef.current.onAddMerit(20, 50, 40, '🪷 Thiền Hành Đường Bậc Đá');
   }, []);
 
   // HOẠT ẢNH DÂNG HƯƠNG & VÁI LẠY TAM BẢO (3 BÁI KÍNH CẨN)
@@ -2006,15 +2065,20 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     scene.add(shrineNpcData.group);
     shrineNpcRef.current = shrineNpcData;
 
-    // [ZONE 12: ĐƯỜNG LÊN TẦNG TRÊN (CẦU THANG ĐÁ)]
-    const stairsGroup = new THREE.Group();
-    stairsGroup.position.set(28, 0, -6);
-    for (let s = 0; s < 14; s++) {
-      const step = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.38, 1.1), matStoneGrey);
-      step.position.set(s * 0.65, s * 0.38, -s * 0.85);
-      stairsGroup.add(step);
-    }
-    scene.add(stairsGroup);
+    // [ZONE 7: ĐƯỜNG BẬC ĐÁ SƠN TỰ & ĐÀI VỌNG THÁP TRANG NGHIÊM]
+    const mountainStairsData = createMountainStoneStairsEnsemble(
+      {
+        matStoneGrey,
+        matLotusPlinth,
+        matGold,
+        matBronze,
+        matDarkTimber,
+        matAmberWood,
+      },
+      nightLightsRef
+    );
+    scene.add(mountainStairsData.group);
+    mountainStairsRef.current = mountainStairsData;
 
     // Destination Marker (Golden Lotus Ring) - Anti Z-fighting with polygonOffset & depthWrite: false
     const destGroup = new THREE.Group();
@@ -2936,6 +3000,24 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
                 action: handleDungDayBuocDi,
                 icon: '🚶'
               });
+            } else if (zKey === 'STAIRS') {
+              actionsList.push({
+                title: 'Chiêm Bái Bia Sơn Tự',
+                action: handleChiemBaiBiaSonTu,
+                icon: '🙏',
+              });
+              actionsList.push({
+                title: 'Thiền Hành Niệm Bước',
+                action: handleThienHanhBacDa,
+                icon: '🪷',
+              });
+              if (monkPoseRef.current !== 'STAND') {
+                actionsList.push({
+                  title: 'Đứng Dậy Bước Đi',
+                  action: handleDungDayBuocDi,
+                  icon: '🚶',
+                });
+              }
             } else if (zKey === 'TOWER') {
               actionsList.push({ title: 'Chiêm Bái Bảo Tháp', action: () => p.onAddMerit(25, 50, 40, 'Chiêm Bái Bảo Tháp'), icon: '🏯' });
             } else if (zKey === 'BELL') {
@@ -3781,6 +3863,10 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         shrineNpcRef.current.update(delta, stepCount, playerPosRef.current);
       }
 
+      if (mountainStairsRef.current) {
+        mountainStairsRef.current.update(stepCount * 0.016);
+      }
+
       // Update User Floating Flower Lanterns (Hoa đăng người chơi thả trôi trên hồ - Zero-Allocation)
       const lanternList = userLanternsRef.current;
       for (let lIdx = 0; lIdx < lanternList.length; lIdx++) {
@@ -3975,6 +4061,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       laborEnsemble.dispose();
       guanyinShrineData.dispose();
       shrineNpcData.dispose();
+      mountainStairsData.dispose();
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
       renderer.domElement.removeEventListener('contextmenu', handleContextMenu);
       renderer.domElement.removeEventListener('mousedown', handlePointerDown);
