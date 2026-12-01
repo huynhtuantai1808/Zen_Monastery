@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import {
   BookOpen,
-  Sliders,
   X,
   Sun,
   Sunset,
@@ -72,9 +71,7 @@ export default function App() {
   const [timePhase, setTimePhase] = useState<'MORNING' | 'AFTERNOON' | 'EVENING'>('MORNING');
   const [isRaining, setIsRaining] = useState<boolean>(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
-  const [showShaderControl, setShowShaderControl] = useState<boolean>(false);
   const [showMobileDrawer, setShowMobileDrawer] = useState<boolean>(false);
-  const [previewLevelOverride, setPreviewLevelOverride] = useState<number | null>(null);
 
   // Floating text feedback
   const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([]);
@@ -201,7 +198,7 @@ export default function App() {
   };
 
   const completedQuestsCount = Object.values(questProgress).filter((q) => q.completed).length;
-  const effectiveLevel = previewLevelOverride !== null ? previewLevelOverride : level;
+  const effectiveLevel = level;
   const grayscalePercent = Math.max(0, Math.round(80 - (effectiveLevel - 1) * 4.2));
   const saturationPercent = Math.min(135, Math.round(70 + effectiveLevel * 3));
 
@@ -771,46 +768,6 @@ export default function App() {
           </div>
         </div>
       )}
-
-      {/* Floating Shader slider toggle ở góc dưới bên phải */}
-      <div className="absolute bottom-16 sm:bottom-4 right-3 sm:right-64 z-20">
-        {!showShaderControl ? (
-          <button
-            onClick={() => setShowShaderControl(true)}
-            className="px-3.5 py-2 rounded-2xl anime-glass-panel border border-pink-400/30 text-xs text-pink-200 hover:text-white flex items-center gap-2 cursor-pointer font-heading font-bold shadow-[0_4px_16px_rgba(0,0,0,0.3)] hover:scale-105 transition-transform"
-          >
-            <Sliders className="w-3.5 h-3.5 text-pink-400" />
-            <span>Test Shader Màu Nước</span>
-          </button>
-        ) : (
-          <div className="anime-glass-panel border border-pink-400/40 rounded-3xl p-3.5 flex items-center gap-3 text-xs shadow-2xl">
-            <span className="font-heading font-bold text-pink-200">Cấp độ {effectiveLevel}:</span>
-            <input
-              type="range"
-              min={1}
-              max={32}
-              value={effectiveLevel}
-              onChange={(e) => setPreviewLevelOverride(Number(e.target.value))}
-              className="w-28 accent-pink-500 cursor-pointer"
-            />
-            <span className="font-mono text-pink-300 text-[11px] font-bold">(Xám {grayscalePercent}%)</span>
-            {previewLevelOverride !== null && (
-              <button
-                onClick={() => setPreviewLevelOverride(null)}
-                className="text-[10px] px-2.5 py-1 rounded-xl bg-pink-500/20 text-pink-200 hover:bg-pink-500/40 cursor-pointer font-bold transition-colors"
-              >
-                Reset
-              </button>
-            )}
-            <button
-              onClick={() => setShowShaderControl(false)}
-              className="text-purple-300 hover:text-white cursor-pointer ml-1 text-sm font-bold"
-            >
-              ✕
-            </button>
-          </div>
-        )}
-      </div>
     </div>
   );
 }
