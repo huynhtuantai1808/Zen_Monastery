@@ -1,4 +1,4 @@
-import { MONASTERY_OBSTACLES, MONK_COLLISION_RADIUS } from './colliders';
+import { MONASTERY_OBSTACLES, MONK_COLLISION_RADIUS, getTerrainFloorElevation } from './colliders';
 
 export interface NavPoint {
   x: number;
@@ -148,14 +148,14 @@ export function clampNavTargetToWalkable(
 
 /**
  * Checks if a straight line segment from (x1, z1) to (x2, z2) has an unobstructed line of sight,
- * accounting for monk collision radius against all monastery obstacles.
+ * accounting for monk collision radius, Lotus Pond boundaries, upper-level walls, and sheer elevation drops.
  */
 export function hasLineOfSight(
   x1: number,
   z1: number,
   x2: number,
   z2: number,
-  bodyRadius: number = MONK_COLLISION_RADIUS + 0.10, // 0.48m clearance
+  bodyRadius: number = MONK_COLLISION_RADIUS + 0.08,
   currentY: number = 0.42
 ): boolean {
   const dx = x2 - x1;
@@ -163,6 +163,7 @@ export function hasLineOfSight(
   const lenSq = dx * dx + dz * dz;
   if (lenSq < 0.0001) return true;
 
+  // 1. Exact geometric sweep against obstacles active at currentY (prevents thin-wall tunneling)
   for (let i = 0; i < MONASTERY_OBSTACLES.length; i++) {
     const obs = MONASTERY_OBSTACLES[i];
     if (obs.minY !== undefined && currentY < obs.minY - 0.15) continue;
@@ -173,7 +174,6 @@ export function hasLineOfSight(
       const cz = obs.z;
       const r = obs.r + bodyRadius;
 
-      // Project circle center onto segment
       const t = Math.max(0, Math.min(1, ((cx - x1) * dx + (cz - z1) * dz) / lenSq));
       const projX = x1 + t * dx;
       const projZ = z1 + t * dz;
@@ -188,11 +188,9 @@ export function hasLineOfSight(
       const expMinZ = obs.minZ - bodyRadius;
       const expMaxZ = obs.maxZ + bodyRadius;
 
-      // Liang-Barsky / Slab method for Segment-AABB intersection
       let tMin = 0;
       let tMax = 1;
 
-      // X slab
       if (Math.abs(dx) < 0.00001) {
         if (x1 < expMinX || x1 > expMaxX) continue;
       } else {
@@ -204,7 +202,6 @@ export function hasLineOfSight(
         if (tMin > tMax) continue;
       }
 
-      // Z slab
       if (Math.abs(dz) < 0.00001) {
         if (z1 < expMinZ || z1 > expMaxZ) continue;
       } else {
@@ -216,9 +213,28 @@ export function hasLineOfSight(
         if (tMin > tMax) continue;
       }
 
-      // Segment intersects expanded obstacle box
       return false;
     }
+  }
+
+  // 2. Sample elevation transitions, Pond water barriers, and higher-level obstacles along segment
+  const len = Math.sqrt(lenSq);
+  const samples = Math.max(1, Math.min(200, Math.ceil(len / 0.5)));
+  let trackedY = currentY;
+  for (let s = 1; s <= samples; s++) {
+    const t = s / samples;
+    const sx = x1 + dx * t;
+    const sz = z1 + dz * t;
+
+    const nextY = getTerrainFloorElevation(sx, sz, trackedY);
+    if (Math.abs(nextY - trackedY) > 0.65) {
+      return false;
+    }
+
+    if (isPointObstructed(sx, sz, bodyRadius, nextY)) {
+      return false;
+    }
+    trackedY = nextY;
   }
 
   return true;
@@ -564,9 +580,187 @@ for (const [nodeId, node] of Object.entries(NAV_NODES)) {
   }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// ZERO-ALLOCATION 2D WALKABILITY GRID A* (0.75m resolution across entire temple)
+// ─────────────────────────────────────────────────────────────────────────────
+const GRID_MIN_X = -51.0;
+const GRID_MAX_X = 51.0;
+const GRID_MIN_Z = -57.0;
+const GRID_MAX_Z = 65.25;
+const GRID_STEP = 0.75;
+const GRID_COLS = Math.floor((GRID_MAX_X - GRID_MIN_X) / GRID_STEP) + 1; // 137
+const GRID_ROWS = Math.floor((GRID_MAX_Z - GRID_MIN_Z) / GRID_STEP) + 1; // 164
+const GRID_SIZE = GRID_COLS * GRID_ROWS; // 22,468 cells
+const MAX_STEP_ELEVATION = 0.65;
+const MAX_ASTAR_EXPANSIONS = 9000;
+const PATH_CLEARANCE_RADIUS = MONK_COLLISION_RADIUS + 0.06; // 0.44m
+
+let _gridBuilt = false;
+const _gridFloorY = new Float32Array(GRID_SIZE);
+const _gridBlocked = new Uint8Array(GRID_SIZE);
+
+// Pre-allocated Zero-Allocation A* search buffers
+const _gScore = new Float32Array(GRID_SIZE);
+const _fScore = new Float32Array(GRID_SIZE);
+const _parentIdx = new Int32Array(GRID_SIZE);
+const _visitStamp = new Uint32Array(GRID_SIZE);
+const _closedStamp = new Uint32Array(GRID_SIZE);
+const _heap = new Int32Array(GRID_SIZE);
+const _heapPos = new Int32Array(GRID_SIZE);
+const _rawPathCols = new Int16Array(2048);
+const _rawPathRows = new Int16Array(2048);
+let _searchStamp = 0;
+
+// 8 directions: 4 cardinal + 4 diagonal
+const D_COL = [1, -1, 0, 0, 1, -1, 1, -1];
+const D_ROW = [0, 0, 1, -1, 1, 1, -1, -1];
+const D_COST = [
+  GRID_STEP,
+  GRID_STEP,
+  GRID_STEP,
+  GRID_STEP,
+  GRID_STEP * 1.41421356,
+  GRID_STEP * 1.41421356,
+  GRID_STEP * 1.41421356,
+  GRID_STEP * 1.41421356,
+];
+
+function ensureGridBuilt(): void {
+  if (_gridBuilt) return;
+  for (let row = 0; row < GRID_ROWS; row++) {
+    const wz = GRID_MIN_Z + row * GRID_STEP;
+    for (let col = 0; col < GRID_COLS; col++) {
+      const wx = GRID_MIN_X + col * GRID_STEP;
+      const idx = row * GRID_COLS + col;
+      // Pagoda Tier 1 upper terrace requires >= 1.8m query height; base wings beneath it are blocked
+      const queryY = wx >= 31.5 && wx <= 44.5 && wz >= -26.5 && wz <= -13.5 ? 2.5 : 0.42;
+      const floorY = getTerrainFloorElevation(wx, wz, queryY);
+      _gridFloorY[idx] = floorY;
+      _gridBlocked[idx] = isPointObstructed(wx, wz, PATH_CLEARANCE_RADIUS, floorY) ? 1 : 0;
+    }
+  }
+  _gridBuilt = true;
+}
+
+function worldToGridCol(x: number): number {
+  return Math.max(0, Math.min(GRID_COLS - 1, Math.round((x - GRID_MIN_X) / GRID_STEP)));
+}
+
+function worldToGridRow(z: number): number {
+  return Math.max(0, Math.min(GRID_ROWS - 1, Math.round((z - GRID_MIN_Z) / GRID_STEP)));
+}
+
+function gridColToWorld(col: number): number {
+  return GRID_MIN_X + col * GRID_STEP;
+}
+
+function gridRowToWorld(row: number): number {
+  return GRID_MIN_Z + row * GRID_STEP;
+}
+
+function findNearestWalkableCell(col: number, row: number, targetY?: number): number {
+  const centerIdx = row * GRID_COLS + col;
+  if (_gridBlocked[centerIdx] === 0) {
+    return centerIdx;
+  }
+
+  let bestIdx = -1;
+  let bestScore = Infinity;
+  for (let radius = 1; radius <= 6; radius++) {
+    for (let dr = -radius; dr <= radius; dr++) {
+      const nr = row + dr;
+      if (nr < 0 || nr >= GRID_ROWS) continue;
+      for (let dc = -radius; dc <= radius; dc++) {
+        if (Math.max(Math.abs(dc), Math.abs(dr)) !== radius) continue;
+        const nc = col + dc;
+        if (nc < 0 || nc >= GRID_COLS) continue;
+        const nIdx = nr * GRID_COLS + nc;
+        if (_gridBlocked[nIdx] !== 0) continue;
+        const elevPenalty = targetY !== undefined ? Math.abs(_gridFloorY[nIdx] - targetY) * 2.0 : 0;
+        const score = Math.hypot(dc, dr) + elevPenalty;
+        if (score < bestScore) {
+          bestScore = score;
+          bestIdx = nIdx;
+        }
+      }
+    }
+    if (bestIdx >= 0) return bestIdx;
+  }
+  return -1;
+}
+
+function heapSwap(aPos: number, bPos: number): void {
+  const aCell = _heap[aPos];
+  const bCell = _heap[bPos];
+  _heap[aPos] = bCell;
+  _heap[bPos] = aCell;
+  _heapPos[bCell] = aPos;
+  _heapPos[aCell] = bPos;
+}
+
+function heapPush(cellIdx: number, heapSize: number): number {
+  _heap[heapSize] = cellIdx;
+  _heapPos[cellIdx] = heapSize;
+  let pos = heapSize;
+  while (pos > 0) {
+    const parentPos = (pos - 1) >> 1;
+    if (_fScore[_heap[pos]] < _fScore[_heap[parentPos]]) {
+      heapSwap(pos, parentPos);
+      pos = parentPos;
+    } else {
+      break;
+    }
+  }
+  return heapSize + 1;
+}
+
+function heapSiftUp(cellIdx: number): void {
+  let pos = _heapPos[cellIdx];
+  while (pos > 0) {
+    const parentPos = (pos - 1) >> 1;
+    if (_fScore[_heap[pos]] < _fScore[_heap[parentPos]]) {
+      heapSwap(pos, parentPos);
+      pos = parentPos;
+    } else {
+      break;
+    }
+  }
+}
+
+function heapPop(heapSize: number): { cellIdx: number; nextSize: number } {
+  const top = _heap[0];
+  const last = heapSize - 1;
+  if (last > 0) {
+    _heap[0] = _heap[last];
+    _heapPos[_heap[0]] = 0;
+    let pos = 0;
+    while (true) {
+      const left = (pos << 1) + 1;
+      const right = left + 1;
+      let smallest = pos;
+      if (left < last && _fScore[_heap[left]] < _fScore[_heap[smallest]]) smallest = left;
+      if (right < last && _fScore[_heap[right]] < _fScore[_heap[smallest]]) smallest = right;
+      if (smallest !== pos) {
+        heapSwap(pos, smallest);
+        pos = smallest;
+      } else {
+        break;
+      }
+    }
+  }
+  return { cellIdx: top, nextSize: last };
+}
+
+function octileHeuristic(col: number, row: number, goalCol: number, goalRow: number): number {
+  const dx = Math.abs(col - goalCol);
+  const dz = Math.abs(row - goalRow);
+  return GRID_STEP * (dx + dz + (1.41421356 - 2.0) * Math.min(dx, dz));
+}
+
 /**
- * Finds the shortest path between start and destination using A* on the Monastery NavGraph,
- * with direct line-of-sight shortcutting (string pulling).
+ * Finds an obstacle-free shortest path between start and destination using a Zero-Allocation
+ * 0.75m 2D Walkability Grid A* across all monastery walls, stairs, ponds, and pavilions,
+ * followed by elevation-aware string-pulling smoothing.
  */
 export function findSmartPath(
   startX: number,
@@ -575,164 +769,175 @@ export function findSmartPath(
   goalZ: number,
   currentY: number = 0.42
 ): NavPoint[] {
-  // 1. Direct path check: If there's clear line of sight, walk directly!
-  if (hasLineOfSight(startX, startZ, goalX, goalZ, MONK_COLLISION_RADIUS + 0.10, currentY)) {
+  // Elevated 2nd-floor balcony runs outside ground-tier grid
+  if (currentY >= 5.5) {
     return [{ x: goalX, z: goalZ }];
   }
 
-  // 2. Find accessible candidate nodes from start and to goal
-  let bestStartNode: string | null = null;
-  let bestStartDist = Infinity;
-  let fallbackStartNode: string | null = null;
-  let fallbackStartDist = Infinity;
-
-  let bestGoalNode: string | null = null;
-  let bestGoalDist = Infinity;
-  let fallbackGoalNode: string | null = null;
-  let fallbackGoalDist = Infinity;
-
-  for (const [id, node] of Object.entries(NAV_NODES)) {
-    const dStart = Math.hypot(node.x - startX, node.z - startZ);
-    if (dStart < fallbackStartDist) {
-      fallbackStartDist = dStart;
-      fallbackStartNode = id;
-    }
-    if (hasLineOfSight(startX, startZ, node.x, node.z, MONK_COLLISION_RADIUS + 0.10, currentY)) {
-      if (dStart < bestStartDist) {
-        bestStartDist = dStart;
-        bestStartNode = id;
-      }
-    }
-
-    const dGoal = Math.hypot(node.x - goalX, node.z - goalZ);
-    if (dGoal < fallbackGoalDist) {
-      fallbackGoalDist = dGoal;
-      fallbackGoalNode = id;
-    }
-    if (hasLineOfSight(node.x, node.z, goalX, goalZ, MONK_COLLISION_RADIUS + 0.10, currentY)) {
-      if (dGoal < bestGoalDist) {
-        bestGoalDist = dGoal;
-        bestGoalNode = id;
-      }
-    }
-  }
-
-  const startNodeId = bestStartNode || fallbackStartNode;
-  const goalNodeId = bestGoalNode || fallbackGoalNode;
-
-  if (!startNodeId || !goalNodeId) {
+  // 1. Direct path fast-check (verified with elevation continuity & pond/upper-wall awareness)
+  if (hasLineOfSight(startX, startZ, goalX, goalZ, PATH_CLEARANCE_RADIUS, currentY)) {
     return [{ x: goalX, z: goalZ }];
   }
 
-  if (startNodeId === goalNodeId) {
-    return [{ x: NAV_NODES[startNodeId].x, z: NAV_NODES[startNodeId].z }, { x: goalX, z: goalZ }];
+  // 2. Initialize static terrain & collider grid once
+  ensureGridBuilt();
+
+  const rawStartCol = worldToGridCol(startX);
+  const rawStartRow = worldToGridRow(startZ);
+  const rawGoalCol = worldToGridCol(goalX);
+  const rawGoalRow = worldToGridRow(goalZ);
+
+  const startIdx = findNearestWalkableCell(rawStartCol, rawStartRow, currentY);
+  const goalIdx = findNearestWalkableCell(rawGoalCol, rawGoalRow);
+
+  if (startIdx < 0 || goalIdx < 0) {
+    return [{ x: goalX, z: goalZ }];
+  }
+  if (startIdx === goalIdx) {
+    return [{ x: goalX, z: goalZ }];
   }
 
-  // 3. A* Search on NavGraph
-  interface AStarNode {
-    id: string;
-    g: number;
-    f: number;
+  const startCol = startIdx % GRID_COLS;
+  const startRow = Math.floor(startIdx / GRID_COLS);
+  const goalCol = goalIdx % GRID_COLS;
+  const goalRow = Math.floor(goalIdx / GRID_COLS);
+
+  // 3. Stamp-based Zero-Allocation A* search
+  if (_searchStamp >= 0xfffffff0) {
+    _visitStamp.fill(0);
+    _closedStamp.fill(0);
+    _searchStamp = 0;
   }
+  _searchStamp += 1;
+  const stamp = _searchStamp;
 
-  const openSet = new Map<string, AStarNode>();
-  const closedSet = new Set<string>();
-  const parentMap = new Map<string, string | null>();
+  _visitStamp[startIdx] = stamp;
+  _gScore[startIdx] = 0;
+  const startH = octileHeuristic(startCol, startRow, goalCol, goalRow);
+  _fScore[startIdx] = startH;
+  _parentIdx[startIdx] = -1;
 
-  parentMap.set(startNodeId, null);
-  const startH = Math.hypot(NAV_NODES[startNodeId].x - goalX, NAV_NODES[startNodeId].z - goalZ);
-  openSet.set(startNodeId, {
-    id: startNodeId,
-    g: 0,
-    f: startH,
-  });
+  let heapSize = heapPush(startIdx, 0);
+  let expansions = 0;
+  let foundGoal = false;
+  let closestIdx = startIdx;
+  let closestH = startH;
 
-  let found = false;
+  while (heapSize > 0 && expansions < MAX_ASTAR_EXPANSIONS) {
+    const popped = heapPop(heapSize);
+    const curIdx = popped.cellIdx;
+    heapSize = popped.nextSize;
 
-  while (openSet.size > 0) {
-    // Get node with lowest f
-    let current: AStarNode | null = null;
-    for (const node of openSet.values()) {
-      if (!current || node.f < current.f) {
-        current = node;
-      }
-    }
+    if (_closedStamp[curIdx] === stamp) continue;
+    _closedStamp[curIdx] = stamp;
+    expansions++;
 
-    if (!current) break;
-
-    if (current.id === goalNodeId) {
-      found = true;
+    if (curIdx === goalIdx) {
+      foundGoal = true;
+      closestIdx = curIdx;
       break;
     }
 
-    openSet.delete(current.id);
-    closedSet.add(current.id);
+    const curCol = curIdx % GRID_COLS;
+    const curRow = Math.floor(curIdx / GRID_COLS);
+    const curY = _gridFloorY[curIdx];
+    const curG = _gScore[curIdx];
 
-    const currentNodeDef = NAV_NODES[current.id];
-    for (const neighborId of currentNodeDef.neighbors) {
-      if (closedSet.has(neighborId)) continue;
+    const hCur = octileHeuristic(curCol, curRow, goalCol, goalRow);
+    if (hCur < closestH) {
+      closestH = hCur;
+      closestIdx = curIdx;
+    }
 
-      const neighborDef = NAV_NODES[neighborId];
-      if (!neighborDef) continue;
+    for (let d = 0; d < 8; d++) {
+      const dc = D_COL[d];
+      const dr = D_ROW[d];
+      const nc = curCol + dc;
+      const nr = curRow + dr;
+      if (nc < 0 || nc >= GRID_COLS || nr < 0 || nr >= GRID_ROWS) continue;
 
-      const edgeCost = Math.hypot(neighborDef.x - currentNodeDef.x, neighborDef.z - currentNodeDef.z);
-      const tentativeG = current.g + edgeCost;
+      const nIdx = nr * GRID_COLS + nc;
+      if (_gridBlocked[nIdx] !== 0 || _closedStamp[nIdx] === stamp) continue;
 
-      const existing = openSet.get(neighborId);
-      if (!existing || tentativeG < existing.g) {
-        parentMap.set(neighborId, current.id);
-        const h = Math.hypot(neighborDef.x - goalX, neighborDef.z - goalZ);
-        openSet.set(neighborId, {
-          id: neighborId,
-          g: tentativeG,
-          f: tentativeG + h,
-        });
+      const nextY = _gridFloorY[nIdx];
+      if (Math.abs(nextY - curY) > MAX_STEP_ELEVATION) continue;
+
+      // Prevent diagonal corner cutting around walls, pillars, and podium drops
+      if (dc !== 0 && dr !== 0) {
+        const ortho1 = curRow * GRID_COLS + nc;
+        const ortho2 = nr * GRID_COLS + curCol;
+        if (
+          _gridBlocked[ortho1] !== 0 ||
+          _gridBlocked[ortho2] !== 0 ||
+          Math.abs(_gridFloorY[ortho1] - curY) > MAX_STEP_ELEVATION ||
+          Math.abs(_gridFloorY[ortho2] - curY) > MAX_STEP_ELEVATION
+        ) {
+          continue;
+        }
+      }
+
+      const tentativeG = curG + D_COST[d];
+      if (_visitStamp[nIdx] !== stamp) {
+        _visitStamp[nIdx] = stamp;
+        _parentIdx[nIdx] = curIdx;
+        _gScore[nIdx] = tentativeG;
+        _fScore[nIdx] = tentativeG + octileHeuristic(nc, nr, goalCol, goalRow);
+        heapSize = heapPush(nIdx, heapSize);
+      } else if (tentativeG < _gScore[nIdx]) {
+        _parentIdx[nIdx] = curIdx;
+        _gScore[nIdx] = tentativeG;
+        _fScore[nIdx] = tentativeG + octileHeuristic(nc, nr, goalCol, goalRow);
+        heapSiftUp(nIdx);
       }
     }
   }
 
-  // Reconstruct path
+  // 4. Reconstruct grid path (or fallback to best reachable frontier point if enclosed)
+  const endIdx = foundGoal ? goalIdx : closestIdx;
+  let pathLen = 0;
+  let trace = endIdx;
+  while (trace >= 0 && pathLen < _rawPathCols.length) {
+    _rawPathCols[pathLen] = trace % GRID_COLS;
+    _rawPathRows[pathLen] = Math.floor(trace / GRID_COLS);
+    pathLen++;
+    if (trace === startIdx) break;
+    trace = _parentIdx[trace];
+  }
+
   const rawWaypoints: NavPoint[] = [];
-  if (found) {
-    const pathIds: string[] = [];
-    let trackId: string | null = goalNodeId;
-    while (trackId) {
-      pathIds.push(trackId);
-      if (trackId === startNodeId) break;
-      trackId = parentMap.get(trackId) || null;
-      if (pathIds.length > 50) break; // cycle protection
-    }
-    pathIds.reverse();
-
-    for (const nid of pathIds) {
-      const node = NAV_NODES[nid];
-      if (node) {
-        rawWaypoints.push({ x: node.x, z: node.z });
-      }
-    }
-  } else {
-    rawWaypoints.push({ x: NAV_NODES[startNodeId].x, z: NAV_NODES[startNodeId].z });
-    if (startNodeId !== goalNodeId) {
-      rawWaypoints.push({ x: NAV_NODES[goalNodeId].x, z: NAV_NODES[goalNodeId].z });
-    }
+  for (let i = pathLen - 1; i >= 0; i--) {
+    const wx = gridColToWorld(_rawPathCols[i]);
+    const wz = gridRowToWorld(_rawPathRows[i]);
+    rawWaypoints.push({ x: wx, z: wz });
   }
 
-  rawWaypoints.push({ x: goalX, z: goalZ });
+  // Append exact requested goal coordinate when final grid cell reached goal cleanly
+  const exactGoalClear = !isPointObstructed(
+    goalX,
+    goalZ,
+    MONK_COLLISION_RADIUS + 0.04,
+    getTerrainFloorElevation(goalX, goalZ, _gridFloorY[endIdx])
+  );
+  if (foundGoal && exactGoalClear) {
+    rawWaypoints.push({ x: goalX, z: goalZ });
+  }
 
-  // 4. String-Pulling & Shortcut Optimization (Smooth out redundant waypoints)
-  if (rawWaypoints.length <= 1) return rawWaypoints;
+  if (rawWaypoints.length <= 1) {
+    return rawWaypoints.length === 1 ? rawWaypoints : [{ x: goalX, z: goalZ }];
+  }
 
+  // 5. Elevation-aware String-Pulling & Line-of-Sight Shortcut Smoothing
   const smoothed: NavPoint[] = [];
   let currentIdx = 0;
   let currX = startX;
   let currZ = startZ;
+  let trackedY = currentY;
 
   while (currentIdx < rawWaypoints.length) {
-    // Look as far ahead as possible that maintains line-of-sight
     let furthestIdx = currentIdx;
     for (let j = rawWaypoints.length - 1; j >= currentIdx; j--) {
       const candidate = rawWaypoints[j];
-      if (hasLineOfSight(currX, currZ, candidate.x, candidate.z, MONK_COLLISION_RADIUS + 0.10, currentY)) {
+      if (hasLineOfSight(currX, currZ, candidate.x, candidate.z, PATH_CLEARANCE_RADIUS, trackedY)) {
         furthestIdx = j;
         break;
       }
@@ -742,6 +947,7 @@ export function findSmartPath(
     smoothed.push(nextWp);
     currX = nextWp.x;
     currZ = nextWp.z;
+    trackedY = getTerrainFloorElevation(currX, currZ, trackedY);
 
     if (furthestIdx >= rawWaypoints.length - 1) {
       break;

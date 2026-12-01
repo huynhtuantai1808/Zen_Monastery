@@ -104,18 +104,18 @@ export const MONASTERY_OBSTACLES: MonasteryObstacle[] = [
   { type: 'circle', x: -8.6, z: 66.0, r: 0.35, name: 'Flagpole L' },
   { type: 'circle', x: 8.6, z: 66.0, r: 0.35, name: 'Flagpole R' },
 
-  // 2. Sân Chùa (Zone 2 Courtyard) - Bronze Censer, Bonsai pots & Stone lanterns
-  { type: 'circle', x: 0.0, z: 22.0, r: 2.2, name: 'Bronze Censer' },
-  { type: 'circle', x: -20.0, z: 33.0, r: 1.45, name: 'Bonsai 1' },
-  { type: 'circle', x: -20.0, z: 15.0, r: 1.45, name: 'Bonsai 2' },
-  { type: 'circle', x: 20.0, z: 33.0, r: 1.45, name: 'Bonsai 3' },
-  { type: 'circle', x: 20.0, z: 15.0, r: 1.45, name: 'Bonsai 4' },
-  { type: 'circle', x: -12.0, z: 35.0, r: 1.45, name: 'Bonsai 5' },
-  { type: 'circle', x: 12.0, z: 35.0, r: 1.45, name: 'Bonsai 6' },
-  { type: 'circle', x: -8.0, z: 48.0, r: 0.8, name: 'Courtyard Lantern L' },
-  { type: 'circle', x: 8.0, z: 48.0, r: 0.8, name: 'Courtyard Lantern R' },
-  { type: 'circle', x: -4.5, z: 22.0, r: 0.65, name: 'Incense Table L' },
-  { type: 'circle', x: 4.5, z: 22.0, r: 0.65, name: 'Incense Table R' },
+  // 2. Sân Chùa (Zone 2 Courtyard, courtyardGroup at 0,0,20) - Bronze Censer, Bonsai pots & Stone lanterns
+  { type: 'circle', x: 0.0, z: 22.0, r: 2.55, name: 'Bronze Censer' },
+  { type: 'circle', x: -10.5, z: 22.0, r: 1.55, name: 'Bonsai SW' },
+  { type: 'circle', x: -20.0, z: 15.0, r: 1.55, name: 'Bonsai W' },
+  { type: 'circle', x: 20.0, z: 33.0, r: 1.55, name: 'Bonsai SE' },
+  { type: 'circle', x: 20.0, z: 15.0, r: 1.55, name: 'Bonsai E' },
+  { type: 'circle', x: -10.5, z: 8.0, r: 1.55, name: 'Bonsai NW' },
+  { type: 'circle', x: 12.0, z: 35.0, r: 1.55, name: 'Bonsai SE Inner' },
+  { type: 'circle', x: -8.0, z: 34.0, r: 0.75, name: 'Courtyard Lantern SW' },
+  { type: 'circle', x: 8.0, z: 34.0, r: 0.75, name: 'Courtyard Lantern SE' },
+  { type: 'circle', x: -14.0, z: 18.0, r: 0.75, name: 'Courtyard Lantern NW' },
+  { type: 'circle', x: 14.0, z: 18.0, r: 0.75, name: 'Courtyard Lantern NE' },
 
   // 3. Bảo Tháp Men Ngọc (Zone 3 Jade Pagoda at 38, -20)
   // 3.1. Khối Chân Đế & Cánh Đài Sen Tam Cấp (Khóa cứng mọi phía ở tầng trệt Y < 2.95m, cho phép đi lại trên thềm Y = 3.0m)
@@ -226,55 +226,64 @@ export const MONASTERY_OBSTACLES: MonasteryObstacle[] = [
   { type: 'circle', x: 19.8, z: 17.5, r: 0.45, name: 'Corridor In-Pillar 4' },
   { type: 'circle', x: 19.8, z: 24.0, r: 0.45, name: 'Corridor In-Pillar 5' },
 
-  // 7. Đại Hùng Bảo Điện (Zone 7 Main Sanctuary Complex: X in [-22.5, 22.5], Z in [-34.0, 5.5])
-  // 7.1. Cụm Bậc Tam Cấp Sân Trước (Bệ đá trước điện: Z từ 0.5 đến 5.5)
-  { type: 'box', minX: -22.5, maxX: -8.0, minZ: 0.5, maxZ: 5.5, maxY: 3.3, name: 'Sanctuary Front Terrace Left' },
-  { type: 'box', minX: 8.0, maxX: 22.5, minZ: 0.5, maxZ: 5.5, maxY: 3.3, name: 'Sanctuary Front Terrace Right' },
-  // Lan can rồng đá hai bên bậc thang chính (Lối lên ở giữa: X in [-7.5, 7.5])
-  { type: 'box', minX: -8.2, maxX: -7.5, minZ: 0.5, maxZ: 5.5, name: 'Dragon Railing Left' },
-  { type: 'box', minX: 7.5, maxX: 8.2, minZ: 0.5, maxZ: 5.5, name: 'Dragon Railing Right' },
+  // 7. Đại Hùng Bảo Điện (Zone 7 Main Sanctuary Complex centered at 0, 0, -16)
+  // 7.1. Bệ đá tiền điện & 3 Lối bậc tam cấp (Center [-2.4, 2.4], Left [-10.4, -7.2], Right [7.2, 10.4])
+  { type: 'box', minX: -23.0, maxX: -10.5, minZ: -0.5, maxZ: 6.0, maxY: 3.15, name: 'Sanctuary Podium Edge W' },
+  { type: 'box', minX: -7.1, maxX: -2.5, minZ: -0.5, maxZ: 6.0, maxY: 3.15, name: 'Sanctuary Podium Gap ML' },
+  { type: 'box', minX: 2.5, maxX: 7.1, minZ: -0.5, maxZ: 6.0, maxY: 3.15, name: 'Sanctuary Podium Gap MR' },
+  { type: 'box', minX: 10.5, maxX: 23.0, minZ: -0.5, maxZ: 6.0, maxY: 3.15, name: 'Sanctuary Podium Edge E' },
+  // Lan can đá mặt tiền & hai bên thềm thượng (Z = -0.8, X = ±21.4)
+  { type: 'box', minX: -18.25, maxX: -10.75, minZ: -1.1, maxZ: -0.5, name: 'Sanctuary Front Rail W' },
+  { type: 'box', minX: -6.25, maxX: -2.75, minZ: -1.1, maxZ: -0.5, name: 'Sanctuary Front Rail ML' },
+  { type: 'box', minX: 2.75, maxX: 6.25, minZ: -1.1, maxZ: -0.5, name: 'Sanctuary Front Rail MR' },
+  { type: 'box', minX: 10.75, maxX: 18.25, minZ: -1.1, maxZ: -0.5, name: 'Sanctuary Front Rail E' },
+  { type: 'box', minX: -21.8, maxX: -21.0, minZ: -31.5, maxZ: -0.5, minY: 2.5, name: 'Sanctuary Side Rail W' },
+  { type: 'box', minX: 21.0, maxX: 21.8, minZ: -31.5, maxZ: -0.5, minY: 2.5, name: 'Sanctuary Side Rail E' },
 
-  // 7.2. Tường Bao & Cột Tiền Điện Đại Hùng Bảo Điện
-  // Tường hồi phía Tây (trái) - bao phủ kín tới góc hậu chẩm
-  { type: 'box', minX: -21.5, maxX: -19.5, minZ: -33.5, maxZ: -0.5, name: 'Sanctuary West Outer Wall' },
-  // Tường hồi phía Đông (phải) - bao phủ kín tới góc hậu chẩm
-  { type: 'box', minX: 19.5, maxX: 21.5, minZ: -33.5, maxZ: -0.5, name: 'Sanctuary East Outer Wall' },
-  // Tường hậu (phía Bắc) - phủ trùm góc hai bên để tránh kẹt/xuyên góc
-  { type: 'box', minX: -22.0, maxX: 22.0, minZ: -33.5, maxZ: -31.5, name: 'Sanctuary North Back Wall' },
-  // Mặt tiền Chính Điện (Để ngỏ 3 gian cửa: Gian chính X in [-4.5, 4.5], gian tả [-12.5, -7.5], gian hữu [7.5, 12.5])
-  { type: 'box', minX: -19.5, maxX: -13.0, minZ: -1.2, maxZ: 0.0, name: 'Sanctuary Front Wall W' },
-  { type: 'box', minX: -7.2, maxX: -4.8, minZ: -1.2, maxZ: 0.0, name: 'Sanctuary Front Wall ML' },
-  { type: 'box', minX: 4.8, maxX: 7.2, minZ: -1.2, maxZ: 0.0, name: 'Sanctuary Front Wall MR' },
-  { type: 'box', minX: 13.0, maxX: 19.5, minZ: -1.2, maxZ: 0.0, name: 'Sanctuary Front Wall E' },
+  // 7.2. Tường Bao & Vách Ngăn Chánh Điện (Z in [-27.0, -5.0], X in [-16.0, 16.0])
+  { type: 'box', minX: -16.4, maxX: -15.6, minZ: -27.2, maxZ: -4.8, minY: 2.8, name: 'Sanctuary West Wall' },
+  { type: 'box', minX: 15.6, maxX: 16.4, minZ: -27.2, maxZ: -4.8, minY: 2.8, name: 'Sanctuary East Wall' },
+  { type: 'box', minX: -16.4, maxX: 16.4, minZ: -27.4, maxZ: -26.6, minY: 2.8, name: 'Sanctuary North Back Wall' },
+  // Hai gian chái mặt tiền đóng kín (Z = -5.0); chừa thông 3 gian cửa chính X in [-7.5, 7.5]
+  { type: 'box', minX: -16.0, maxX: -7.6, minZ: -5.3, maxZ: -4.7, minY: 2.8, name: 'Sanctuary Front Bay W' },
+  { type: 'box', minX: 7.6, maxX: 16.0, minZ: -5.3, maxZ: -4.7, minY: 2.8, name: 'Sanctuary Front Bay E' },
 
-  // 7.3. Hàng Cột Gỗ Lim Tiền Điện (Front Veranda Pillars)
-  { type: 'circle', x: -16.0, z: -0.6, r: 0.55, name: 'Veranda Pillar W2' },
-  { type: 'circle', x: -10.0, z: -0.6, r: 0.55, name: 'Veranda Pillar W1' },
-  { type: 'circle', x: -4.8, z: -0.6, r: 0.55, name: 'Veranda Pillar C_L' },
-  { type: 'circle', x: 4.8, z: -0.6, r: 0.55, name: 'Veranda Pillar C_R' },
-  { type: 'circle', x: 10.0, z: -0.6, r: 0.55, name: 'Veranda Pillar E1' },
-  { type: 'circle', x: 16.0, z: -0.6, r: 0.55, name: 'Veranda Pillar E2' },
+  // 7.3. Hàng Cột Tiền Hiên (Z = -3.2) & Cột Cửa Mặt Tiền (Z = -5.0)
+  { type: 'circle', x: -12.6, z: -3.2, r: 0.55, minY: 2.8, name: 'Veranda Pillar W2' },
+  { type: 'circle', x: -7.5, z: -3.2, r: 0.55, minY: 2.8, name: 'Veranda Pillar W1' },
+  { type: 'circle', x: -2.6, z: -3.2, r: 0.55, minY: 2.8, name: 'Veranda Pillar C_L' },
+  { type: 'circle', x: 2.6, z: -3.2, r: 0.55, minY: 2.8, name: 'Veranda Pillar C_R' },
+  { type: 'circle', x: 7.5, z: -3.2, r: 0.55, minY: 2.8, name: 'Veranda Pillar E1' },
+  { type: 'circle', x: 12.6, z: -3.2, r: 0.55, minY: 2.8, name: 'Veranda Pillar E2' },
+  { type: 'circle', x: -13.0, z: -5.0, r: 0.65, minY: 2.8, name: 'Sanctuary Front Pillar W2' },
+  { type: 'circle', x: -7.6, z: -5.0, r: 0.65, minY: 2.8, name: 'Sanctuary Front Pillar W1' },
+  { type: 'circle', x: -2.6, z: -5.0, r: 0.65, minY: 2.8, name: 'Sanctuary Front Pillar C_L' },
+  { type: 'circle', x: 2.6, z: -5.0, r: 0.65, minY: 2.8, name: 'Sanctuary Front Pillar C_R' },
+  { type: 'circle', x: 7.6, z: -5.0, r: 0.65, minY: 2.8, name: 'Sanctuary Front Pillar E1' },
+  { type: 'circle', x: 13.0, z: -5.0, r: 0.65, minY: 2.8, name: 'Sanctuary Front Pillar E2' },
 
-  // 7.4. Hàng Cột Cái Nội Điện (Inner Giant Pillars)
-  { type: 'circle', x: -8.0, z: -9.5, r: 0.65, name: 'Inner Main Pillar NW' },
-  { type: 'circle', x: 8.0, z: -9.5, r: 0.65, name: 'Inner Main Pillar NE' },
-  { type: 'circle', x: -8.0, z: -21.5, r: 0.65, name: 'Inner Main Pillar SW' },
-  { type: 'circle', x: 8.0, z: -21.5, r: 0.65, name: 'Inner Main Pillar SE' },
+  // 7.4. Bệ Tam Thế Phật & Hương Án Nội Điện (altarGroup at Z = -22.5, size 14.5 x 5.8)
+  { type: 'box', minX: -7.3, maxX: 7.3, minZ: -25.4, maxZ: -19.6, minY: 2.8, name: 'Three Buddhas Grand Altar' },
 
-  // 7.5. Bệ Tam Thế Phật Dát Vàng & Ban Thờ (Grand Altar)
-  { type: 'box', minX: -7.5, maxX: 7.5, minZ: -29.5, maxZ: -23.0, name: 'Three Buddhas Lotus Dais' },
-  // Bàn thờ hương án phía trước bệ Phật
-  { type: 'box', minX: -5.0, maxX: 5.0, minZ: -22.5, maxZ: -19.5, name: 'Golden Altar Table' },
-  // Đại Hồng Chung & Giá Trống Sấm trong Tiền Điện
-  { type: 'circle', x: -14.5, z: -6.5, r: 1.1, name: 'Sanctuary Great Bell' },
-  { type: 'circle', x: 14.5, z: -6.5, r: 1.1, name: 'Sanctuary Thunder Drum' },
-
-  // 8. Thiền Trà Quán (Zone 8 Tea Pavilion at -24, 6) - Open-entry wooden deck at Y = 0.49m
-  { type: 'circle', x: -24.0, z: 6.0, r: 1.5, name: 'Tea Stone Table' },
-  { type: 'circle', x: -28.0, z: 1.5, r: 0.6, name: 'Tea Pillar NW' },
-  { type: 'circle', x: -20.0, z: 1.5, r: 0.6, name: 'Tea Pillar NE' },
-  { type: 'circle', x: -28.0, z: 10.5, r: 0.6, name: 'Tea Pillar SW' },
-  { type: 'circle', x: -20.0, z: 10.5, r: 0.6, name: 'Tea Pillar SE' },
+  // 8. Thiền Trà Quán (Zone 8 Tea Pavilion at -24, 6) - Floor Y = 0.49m
+  // Tường hậu Nguyệt Môn (Z local -6.2 => -0.2), lan can hai bên & mặt tiền chừa cầu thang X in [-27.4, -20.6]
+  { type: 'box', minX: -30.8, maxX: -17.2, minZ: -0.5, maxZ: 0.25, name: 'Tea Pavilion Moon Wall' },
+  { type: 'box', minX: -31.05, maxX: -30.55, minZ: 0.3, maxZ: 11.7, name: 'Tea Pavilion Rail W' },
+  { type: 'box', minX: -17.45, maxX: -16.95, minZ: 0.3, maxZ: 11.7, name: 'Tea Pavilion Rail E' },
+  { type: 'box', minX: -30.2, maxX: -27.4, minZ: 12.15, maxZ: 12.65, name: 'Tea Pavilion Rail Front L' },
+  { type: 'box', minX: -20.6, maxX: -17.8, minZ: 12.15, maxZ: 12.65, name: 'Tea Pavilion Rail Front R' },
+  // 5 Cột gỗ hiên trà
+  { type: 'circle', x: -30.6, z: 0.4, r: 0.55, name: 'Tea Pillar NW' },
+  { type: 'circle', x: -24.0, z: 0.4, r: 0.55, name: 'Tea Pillar NC' },
+  { type: 'circle', x: -17.4, z: 0.4, r: 0.55, name: 'Tea Pillar NE' },
+  { type: 'circle', x: -30.6, z: 11.6, r: 0.55, name: 'Tea Pillar SW' },
+  { type: 'circle', x: -17.4, z: 11.6, r: 0.55, name: 'Tea Pillar SE' },
+  // Quầy pha trà, Chú Tiểu Pha Trà, 2 bàn khách & cây cảnh
+  { type: 'box', minX: -28.4, maxX: -24.8, minZ: 4.0, maxZ: 5.6, name: 'Tea Master Counter' },
+  { type: 'circle', x: -26.6, z: 3.6, r: 0.68, name: 'Tea Master Monk' },
+  { type: 'box', minX: -22.0, maxX: -19.6, minZ: 5.85, maxZ: 7.35, name: 'Tea Guest Table 1' },
+  { type: 'box', minX: -27.3, maxX: -25.1, minZ: 9.1, maxZ: 10.5, name: 'Tea Guest Table 2' },
+  { type: 'circle', x: -18.5, z: 1.5, r: 0.65, name: 'Tea Pavilion Pine Bonsai' },
 
   // 9. Tàng Kinh Các (Zone 9 Scripture Library centered at 28.5, 13.0)
   // Outer walls & portal posts (leaving West portal Z in [8.5, 17.5] open to East Corridor)
@@ -747,13 +756,13 @@ export const TEMPLE_ZONES: TempleZoneInfo[] = [
     dimensions: '16 × 14 m',
     icon: '🍵',
     desc: 'Không gian thanh tao dưới căng hiên bên trái: thưởng thức trà sen hảo hạng, đàm đạo Trà Thiền Nhất Vị cùng Chú Tiểu Pha Trà và Thị Giả Phục Vụ Trà.',
-    pos: { x: -20.0, y: 0.49, z: 8.0 },
+    pos: { x: -23.5, y: 0.49, z: 8.5 },
     actionKey: 'MEDITATION',
     camera: { yaw: -1.35, pitch: -0.05, dist: 6.5, mode: 'THIRD_PERSON' },
     facingAngle: -Math.PI / 2,
     tourAction: 'STAND',
     tourSound: 'tea',
-    navWaypoints: [{ x: -16, z: 26 }, { x: -20, z: 8 }],
+    navWaypoints: [{ x: -16, z: 26 }, { x: -24, z: 13.5 }, { x: -23.5, z: 8.5 }],
   },
   {
     id: 'bell',

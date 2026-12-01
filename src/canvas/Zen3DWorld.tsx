@@ -173,6 +173,8 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
   const hasGroundTargetRef = useRef<boolean>(false);
   const cursorMarkerGroupRef = useRef<THREE.Group | null>(null);
   const stuckCountRef = useRef<number>(0);
+  const stuckRerouteCountRef = useRef<number>(0);
+  const navFinalGoalRef = useRef<{ x: number; z: number } | null>(null);
 
   // Callback props ref
   const propsRef = useRef({
@@ -1202,13 +1204,15 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     const currentPy = playerPosRef.current.y || 0.42;
     const currentPz = playerPosRef.current.z;
     const smartWps = findSmartPath(currentPx, currentPz, targetZone.pos.x, targetZone.pos.z, currentPy);
-    const wps: Array<{ x: number; y?: number; z: number }> = smartWps.map((pt) => ({
-      x: pt.x,
-      z: pt.z,
-      y: getTerrainFloorElevation(pt.x, pt.z, targetZone.pos.y ?? 0.42),
-    }));
+    let trackedZoneY = currentPy;
+    const wps: Array<{ x: number; y?: number; z: number }> = smartWps.map((pt) => {
+      trackedZoneY = getTerrainFloorElevation(pt.x, pt.z, trackedZoneY);
+      return { x: pt.x, z: pt.z, y: trackedZoneY };
+    });
 
-
+    navFinalGoalRef.current = { x: targetZone.pos.x, z: targetZone.pos.z };
+    stuckCountRef.current = 0;
+    stuckRerouteCountRef.current = 0;
 
     tourNavQueueRef.current = [...wps];
     const firstWp = tourNavQueueRef.current.shift()!;
@@ -2216,9 +2220,13 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         const currentPy = playerPosRef.current.y || 0.42;
         const currentPx = playerPosRef.current.x;
         const currentPz = playerPosRef.current.z;
-        const clamped = clampNavTargetToWalkable(rawTargetX, rawTargetZ, currentPx, currentPz, MONK_COLLISION_RADIUS + 0.10, currentPy);
-        const resolved = resolveMonkCollision(clamped.x, currentPy, clamped.z, MONK_COLLISION_RADIUS, undefined, currentPx, currentPz);
-        const floorY = getTerrainFloorElevation(resolved.x, resolved.z, currentPy);
+        const targetHintY =
+          cursorGroundPosRef.current.y > 1.2
+            ? cursorGroundPosRef.current.y
+            : getTerrainFloorElevation(rawTargetX, rawTargetZ, currentPy);
+        const clamped = clampNavTargetToWalkable(rawTargetX, rawTargetZ, currentPx, currentPz, MONK_COLLISION_RADIUS + 0.10, targetHintY);
+        const resolved = resolveMonkCollision(clamped.x, targetHintY, clamped.z, MONK_COLLISION_RADIUS, undefined, currentPx, currentPz);
+        const floorY = getTerrainFloorElevation(resolved.x, resolved.z, targetHintY);
 
         stopTueTamVoice();
         useZenBridge.getState().setTueTamVoice(false, 0);
@@ -2227,18 +2235,20 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
           useZenBridge.getState().setIsTourPlaying(false);
         }
 
-        // TÍNH TOÁN LỘ TRÌNH THÔNG MINH NÉ CHƯỚNG NGẠI VẬT TỰ ĐỘNG
+        // TÍNH TOÁN LỘ TRÌNH THÔNG MINH NÉ CHƯỚNG NGẠI VẬT TỰ ĐỘNG (2D GRID A*)
         const smartWps = findSmartPath(currentPx, currentPz, resolved.x, resolved.z, currentPy);
-        const navQueue: Array<{ x: number; y?: number; z: number }> = smartWps.map((pt) => ({
-          x: pt.x,
-          z: pt.z,
-          y: getTerrainFloorElevation(pt.x, pt.z, currentPy),
-        }));
+        let trackedNavY = currentPy;
+        const navQueue: Array<{ x: number; y?: number; z: number }> = smartWps.map((pt) => {
+          trackedNavY = getTerrainFloorElevation(pt.x, pt.z, trackedNavY);
+          return { x: pt.x, z: pt.z, y: trackedNavY };
+        });
 
+        navFinalGoalRef.current = { x: resolved.x, z: resolved.z };
         tourNavQueueRef.current = navQueue;
         const firstWp = tourNavQueueRef.current.shift()!;
         setTargetPos(firstWp.x, firstWp.y ?? floorY, firstWp.z);
         stuckCountRef.current = 0;
+        stuckRerouteCountRef.current = 0;
         if (monkPoseRef.current !== 'STAND') {
           monkPoseRef.current = 'STAND';
           useZenBridge.getState().setMonkPose('STAND');
@@ -2304,22 +2314,27 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     // ==========================================
     // 60+ FPS SMOOTH ANIMATION & MOVEMENT LOOP
     // ==========================================
-    // Pre-cache all roof materials to eliminate per-frame recursive scene graph traversals
+    // Pre-cache and isolate cloned roof materials per building so fading one roof never corrupts shared materials
     const collectRoofMaterials = (roofs: THREE.Group[]) => {
       const mats: THREE.MeshStandardMaterial[] = [];
+      const clonedMap = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+      const cloneMat = (orig: THREE.Material) => {
+        let cloned = clonedMap.get(orig);
+        if (!cloned) {
+          cloned = orig.clone() as THREE.MeshStandardMaterial;
+          clonedMap.set(orig, cloned);
+          mats.push(cloned);
+        }
+        return cloned;
+      };
       roofs.forEach((roof) => {
         roof.traverse((child) => {
-          if ((child as THREE.Mesh).isMesh) {
-            const m = (child as THREE.Mesh).material;
-            if (Array.isArray(m)) {
-              m.forEach((subM) => {
-                if (subM && !mats.includes(subM as THREE.MeshStandardMaterial)) {
-                  mats.push(subM as THREE.MeshStandardMaterial);
-                }
-              });
-            } else if (m && !mats.includes(m as THREE.MeshStandardMaterial)) {
-              mats.push(m as THREE.MeshStandardMaterial);
-            }
+          const mesh = child as THREE.Mesh;
+          if (!mesh.isMesh || !mesh.material) return;
+          if (Array.isArray(mesh.material)) {
+            mesh.material = mesh.material.map((subM) => (subM ? cloneMat(subM) : subM));
+          } else {
+            mesh.material = cloneMat(mesh.material);
           }
         });
       });
@@ -2451,7 +2466,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
           const dist = Math.hypot(dx, dz);
 
           const hasMoreWaypoints = tourNavQueueRef.current.length > 0;
-          const waypointThreshold = hasMoreWaypoints ? 0.75 : CLICK_ARRIVE_DIST;
+          const waypointThreshold = hasMoreWaypoints ? 0.55 : CLICK_ARRIVE_DIST;
 
           if (dist > waypointThreshold) {
             hasTargetInput = true;
@@ -2459,28 +2474,26 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
             const arriveFactor = hasMoreWaypoints ? 1.0 : Math.min(1.0, dist / 1.2);
             const clickSpeed = targetSpeed * Math.max(0.35, arriveFactor);
 
-            // CƠ CHẾ NÉ VẬT THỂ THỜI GIAN THỰC (5-RAY DYNAMIC WHISKER STEERING)
+            // CƠ CHẾ NÉ VẬT THỂ THỜI GIAN THỰC (GENTLE WHISKER STEERING PHỐI HỢP GRID A*)
             const forwardX = dx / dist;
             const forwardZ = dz / dist;
-            const probeDist = Math.min(1.6, dist * 0.9);
+            const maxProbe = hasMoreWaypoints ? 0.85 : 1.05;
+            const probeDist = Math.min(maxProbe, dist * 0.78);
             const testX = currentP.x + forwardX * probeDist;
             const testZ = currentP.z + forwardZ * probeDist;
 
             let steerVx = forwardX;
             let steerVz = forwardZ;
 
-            // Nếu phía trước có vật cản ngắn (cột, đèn đá, chậu cảnh, mép tường)
-            if (probeDist > 0.35 && !hasLineOfSight(currentP.x, currentP.z, testX, testZ, MONK_COLLISION_RADIUS + 0.04, currentP.y)) {
-              // Phóng 4 tia cảm biến râu dò (whiskers): +-30 độ và +-60 độ
+            // Chỉ chỉnh hướng nhẹ khi phát hiện vật cản sát phía trước trục tiến
+            if (probeDist > 0.40 && !hasLineOfSight(currentP.x, currentP.z, testX, testZ, MONK_COLLISION_RADIUS + 0.03, currentP.y)) {
               const cos30 = 0.8660;
               const sin30 = 0.5000;
 
-              // 1. Tia phải 30 độ (Right 30 whisker)
               const r30x = forwardX * cos30 - forwardZ * sin30;
               const r30z = forwardX * sin30 + forwardZ * cos30;
               const r30Open = hasLineOfSight(currentP.x, currentP.z, currentP.x + r30x * probeDist, currentP.z + r30z * probeDist, MONK_COLLISION_RADIUS + 0.02, currentP.y);
 
-              // 2. Tia trái 30 độ (Left 30 whisker)
               const l30x = forwardX * cos30 + forwardZ * sin30;
               const l30z = -forwardX * sin30 + forwardZ * cos30;
               const l30Open = hasLineOfSight(currentP.x, currentP.z, currentP.x + l30x * probeDist, currentP.z + l30z * probeDist, MONK_COLLISION_RADIUS + 0.02, currentP.y);
@@ -2492,7 +2505,6 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
                 steerVx = l30x;
                 steerVz = l30z;
               } else if (r30Open && l30Open) {
-                // Ưu tiên hướng cùng chiều quán tính hiện tại
                 const rDot = r30x * curVel.x + r30z * curVel.z;
                 const lDot = l30x * curVel.x + l30z * curVel.z;
                 if (rDot >= lDot) {
@@ -2503,7 +2515,6 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
                   steerVz = l30z;
                 }
               } else {
-                // Nếu cả hai hướng 30 độ bị chắn, kiểm tra 2 góc rộng 60 độ để luồn lách
                 const cos60 = 0.5000;
                 const sin60 = 0.8660;
                 const r60x = forwardX * cos60 - forwardZ * sin60;
@@ -2514,12 +2525,22 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
                 const l60z = -forwardX * sin60 + forwardZ * cos60;
                 const l60Open = hasLineOfSight(currentP.x, currentP.z, currentP.x + l60x * (probeDist * 0.85), currentP.z + l60z * (probeDist * 0.85), MONK_COLLISION_RADIUS + 0.02, currentP.y);
 
-                if (r60Open) {
+                if (r60Open && !l60Open) {
                   steerVx = r60x;
                   steerVz = r60z;
-                } else if (l60Open) {
+                } else if (l60Open && !r60Open) {
                   steerVx = l60x;
                   steerVz = l60z;
+                } else if (r60Open && l60Open) {
+                  const rDot60 = r60x * curVel.x + r60z * curVel.z;
+                  const lDot60 = l60x * curVel.x + l60z * curVel.z;
+                  if (rDot60 >= lDot60) {
+                    steerVx = r60x;
+                    steerVz = r60z;
+                  } else {
+                    steerVx = l60x;
+                    steerVz = l60z;
+                  }
                 }
               }
             }
@@ -2637,19 +2658,35 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
               currentSpeed = 0;
             }
 
-            // Click-to-move stuck prevention: Tiến bước sang waypoint kế tiếp nếu bị nghẽn
+            // Click-to-move stuck prevention: Tái hoạch định lộ trình Grid A* nếu gặp kẹt cục bộ
             if (targetPosRef.current.active) {
               if (actualMovedDist < 0.01) {
                 stuckCountRef.current = (stuckCountRef.current || 0) + 1;
-                if (stuckCountRef.current > 12) {
-                  if (tourNavQueueRef.current.length > 0) {
-                    const nextWp = tourNavQueueRef.current.shift()!;
-                    const targetY = nextWp.y ?? getTerrainFloorElevation(nextWp.x, nextWp.z, currentP.y);
-                    setTargetPos(nextWp.x, targetY, nextWp.z);
+                if (stuckCountRef.current > 14) {
+                  if (navFinalGoalRef.current && stuckRerouteCountRef.current < 2) {
+                    const rerouted = findSmartPath(
+                      currentP.x,
+                      currentP.z,
+                      navFinalGoalRef.current.x,
+                      navFinalGoalRef.current.z,
+                      currentP.y
+                    );
+                    let trackedRetryY = currentP.y;
+                    tourNavQueueRef.current = rerouted.map((pt) => {
+                      trackedRetryY = getTerrainFloorElevation(pt.x, pt.z, trackedRetryY);
+                      return { x: pt.x, z: pt.z, y: trackedRetryY };
+                    });
+                    if (tourNavQueueRef.current.length > 0) {
+                      const nextWp = tourNavQueueRef.current.shift()!;
+                      setTargetPos(nextWp.x, nextWp.y ?? currentP.y, nextWp.z);
+                    }
+                    stuckRerouteCountRef.current += 1;
                     stuckCountRef.current = 0;
                   } else {
                     clearTargetPos();
+                    navFinalGoalRef.current = null;
                     stuckCountRef.current = 0;
+                    stuckRerouteCountRef.current = 0;
                     if (destinationMarkerRef.current) {
                       destinationMarkerRef.current.visible = false;
                     }
@@ -3057,11 +3094,12 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
           useZenBridge.getState().setCurrentBuilding(buildingName);
         }
 
-        // Fast optimized roof fading (0 traversal overhead)
-        sanctuaryRoofOpacity = updateRoofOpacity(sanctuaryRoofMats, sanctuaryRoofOpacity, inSanctuary ? 0.08 : 1.0);
-        meditationRoofOpacity = updateRoofOpacity(meditationRoofMats, meditationRoofOpacity, inMeditation ? 0.08 : 1.0);
-        libraryRoofOpacity = updateRoofOpacity(libraryRoofMats, libraryRoofOpacity, inLibrary ? 0.08 : 1.0);
-        bellRoofOpacity = updateRoofOpacity(bellRoofMats, bellRoofOpacity, inBell ? 0.08 : 1.0);
+        // Fast optimized roof fading (Thiền Trà Quán preserves full ceiling & rafters; other roofs fade gently only on steep top-down camera)
+        const topDownView = cameraPitchRef.current > 0.25;
+        sanctuaryRoofOpacity = updateRoofOpacity(sanctuaryRoofMats, sanctuaryRoofOpacity, inSanctuary && topDownView ? 0.22 : 1.0);
+        meditationRoofOpacity = updateRoofOpacity(meditationRoofMats, meditationRoofOpacity, 1.0);
+        libraryRoofOpacity = updateRoofOpacity(libraryRoofMats, libraryRoofOpacity, inLibrary && topDownView ? 0.22 : 1.0);
+        bellRoofOpacity = updateRoofOpacity(bellRoofMats, bellRoofOpacity, inBell && topDownView ? 0.22 : 1.0);
 
         // ==========================================
         // PANORAMIC 3RD-PERSON CAMERA INTERPOLATION (CAN LOOK UP & AROUND)
