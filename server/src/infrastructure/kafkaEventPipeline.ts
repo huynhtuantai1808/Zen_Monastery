@@ -1,4 +1,11 @@
-import { Kafka, logLevel, type Consumer, type Producer } from 'kafkajs';
+import {
+  Kafka,
+  logLevel,
+  Partitioners,
+  type Consumer,
+  type Producer,
+  type ProducerConfig,
+} from 'kafkajs';
 import type { ChatMessage } from '../../../src/community/domain/entities';
 import type { CoalescedPresenceUpdate } from '../../../src/community/domain/eventCoalescer';
 import type { EventBusPort, SessionLifecycleEvent } from '../application/ports';
@@ -6,6 +13,54 @@ import type { EventBusPort, SessionLifecycleEvent } from '../application/ports';
 export const TOPIC_PRESENCE = 'sanctuary.presence.events';
 export const TOPIC_CHAT = 'sanctuary.chat.events';
 export const TOPIC_LIFECYCLE = 'sanctuary.session.lifecycle';
+
+export interface CoordinatorWarmupOptions {
+  maxAttempts?: number;
+  baseDelayMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+/**
+ * Explicit KafkaJS v2 producer configuration using DefaultPartitioner
+ * to eliminate the legacy partitioner warning on startup.
+ */
+export function buildKafkaProducerConfig(): ProducerConfig {
+  return {
+    allowAutoTopicCreation: true,
+    createPartitioner: Partitioners.DefaultPartitioner,
+  };
+}
+
+/**
+ * Polls GroupCoordinator readiness via Admin.describeGroups before starting
+ * the consumer loop, preventing cold-start "The group coordinator is not available" errors
+ * while __consumer_offsets completes initial leader election.
+ */
+export async function waitForGroupCoordinator(
+  admin: { describeGroups(groupIds: string[]): Promise<unknown> },
+  groupId: string,
+  options: CoordinatorWarmupOptions = {}
+): Promise<void> {
+  const maxAttempts = options.maxAttempts ?? 12;
+  const baseDelayMs = options.baseDelayMs ?? 300;
+  const sleep =
+    options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      await admin.describeGroups([groupId]);
+      return;
+    } catch (err) {
+      lastErr = err;
+      if (attempt === maxAttempts) break;
+      await sleep(Math.min(2_000, baseDelayMs * attempt));
+    }
+  }
+  throw lastErr instanceof Error
+    ? lastErr
+    : new Error(String(lastErr ?? 'Kafka GroupCoordinator unavailable'));
+}
 
 class InMemoryEventPipeline implements EventBusPort {
   public readonly mode = 'IN_MEMORY' as const;
@@ -47,34 +102,52 @@ class KafkaEventPipeline implements EventBusPort {
   private readonly kafka: Kafka;
   private readonly producer: Producer;
   private readonly consumer: Consumer;
+  private readonly groupId: string;
   private presenceHandlers: Array<(updates: CoalescedPresenceUpdate[]) => void> = [];
   private chatHandlers: Array<(message: ChatMessage) => void> = [];
   private lifecycleHandlers: Array<(event: SessionLifecycleEvent) => void> = [];
+  private removeCrashListener: (() => void) | null = null;
 
   constructor(brokers: string[]) {
+    this.groupId = `sanctuary-relay-${process.pid}-${Date.now()}`;
     this.kafka = new Kafka({
       clientId: 'tinh-tam-sanctuary-relay',
       brokers,
       logLevel: logLevel.WARN,
+      retry: {
+        initialRetryTime: 300,
+        retries: 10,
+        maxRetryTime: 3_000,
+      },
     });
-    this.producer = this.kafka.producer({ allowAutoTopicCreation: true });
+    this.producer = this.kafka.producer(buildKafkaProducerConfig());
     this.consumer = this.kafka.consumer({
-      groupId: `sanctuary-relay-${process.pid}-${Date.now()}`,
+      groupId: this.groupId,
+      retry: {
+        initialRetryTime: 300,
+        retries: 10,
+        maxRetryTime: 3_000,
+        restartOnFailure: async () => true,
+      },
     });
   }
 
   public async start(): Promise<void> {
     const admin = this.kafka.admin();
     await admin.connect();
-    await admin.createTopics({
-      waitForLeaders: true,
-      topics: [
-        { topic: TOPIC_PRESENCE, numPartitions: 3, replicationFactor: 1 },
-        { topic: TOPIC_CHAT, numPartitions: 1, replicationFactor: 1 },
-        { topic: TOPIC_LIFECYCLE, numPartitions: 1, replicationFactor: 1 },
-      ],
-    });
-    await admin.disconnect();
+    try {
+      await admin.createTopics({
+        waitForLeaders: true,
+        topics: [
+          { topic: TOPIC_PRESENCE, numPartitions: 3, replicationFactor: 1 },
+          { topic: TOPIC_CHAT, numPartitions: 1, replicationFactor: 1 },
+          { topic: TOPIC_LIFECYCLE, numPartitions: 1, replicationFactor: 1 },
+        ],
+      });
+      await waitForGroupCoordinator(admin, this.groupId);
+    } finally {
+      await admin.disconnect().catch(() => {});
+    }
 
     await this.producer.connect();
     await this.consumer.connect();
@@ -82,29 +155,62 @@ class KafkaEventPipeline implements EventBusPort {
     await this.consumer.subscribe({ topic: TOPIC_CHAT, fromBeginning: false });
     await this.consumer.subscribe({ topic: TOPIC_LIFECYCLE, fromBeginning: false });
 
-    await this.consumer.run({
-      eachMessage: async ({ topic, message }) => {
-        if (!message.value) return;
-        try {
-          const parsed = JSON.parse(message.value.toString('utf8'));
-          if (topic === TOPIC_PRESENCE) {
-            const batch = parsed as CoalescedPresenceUpdate[];
-            for (const h of this.presenceHandlers) h(batch);
-          } else if (topic === TOPIC_CHAT) {
-            const chatMsg = parsed as ChatMessage;
-            for (const h of this.chatHandlers) h(chatMsg);
-          } else if (topic === TOPIC_LIFECYCLE) {
-            const lifeEvent = parsed as SessionLifecycleEvent;
-            for (const h of this.lifecycleHandlers) h(lifeEvent);
-          }
-        } catch (err) {
-          console.error('[KafkaConsumer] Failed to parse message:', err);
-        }
-      },
+    let offJoin: () => void = () => {};
+    let offStartupCrash: () => void = () => {};
+    const joinReady = new Promise<void>((resolve, reject) => {
+      let settled = false;
+      offJoin = this.consumer.on(this.consumer.events.GROUP_JOIN, () => {
+        if (settled) return;
+        settled = true;
+        offJoin();
+        offStartupCrash();
+        resolve();
+      });
+      offStartupCrash = this.consumer.on(this.consumer.events.CRASH, (event) => {
+        if (settled) return;
+        settled = true;
+        offJoin();
+        offStartupCrash();
+        reject(event.payload.error);
+      });
     });
+
+    this.removeCrashListener = this.consumer.on(this.consumer.events.CRASH, (event) => {
+      console.error('[KafkaConsumer] Consumer crashed:', event.payload.error?.message ?? event.payload.error);
+    });
+
+    try {
+      await this.consumer.run({
+        eachMessage: async ({ topic, message }) => {
+          if (!message.value) return;
+          try {
+            const parsed = JSON.parse(message.value.toString('utf8'));
+            if (topic === TOPIC_PRESENCE) {
+              const batch = parsed as CoalescedPresenceUpdate[];
+              for (const h of this.presenceHandlers) h(batch);
+            } else if (topic === TOPIC_CHAT) {
+              const chatMsg = parsed as ChatMessage;
+              for (const h of this.chatHandlers) h(chatMsg);
+            } else if (topic === TOPIC_LIFECYCLE) {
+              const lifeEvent = parsed as SessionLifecycleEvent;
+              for (const h of this.lifecycleHandlers) h(lifeEvent);
+            }
+          } catch (err) {
+            console.error('[KafkaConsumer] Failed to parse message:', err);
+          }
+        },
+      });
+
+      await joinReady;
+    } finally {
+      offJoin();
+      offStartupCrash();
+    }
   }
 
   public async close(): Promise<void> {
+    this.removeCrashListener?.();
+    this.removeCrashListener = null;
     await this.consumer.disconnect();
     await this.producer.disconnect();
   }
@@ -154,7 +260,10 @@ class KafkaEventPipeline implements EventBusPort {
   }
 }
 
-export async function createEventBus(): Promise<EventBusPort> {
+export async function createEventBus(
+  kafkaPipelineFactory: (brokers: string[]) => EventBusPort = (brokers) =>
+    new KafkaEventPipeline(brokers)
+): Promise<EventBusPort> {
   const kafkaEnabled = process.env.KAFKA_ENABLED === 'true';
   const brokers = (process.env.KAFKA_BROKERS || 'localhost:9092')
     .split(',')
@@ -162,7 +271,7 @@ export async function createEventBus(): Promise<EventBusPort> {
     .filter(Boolean);
 
   if (kafkaEnabled && brokers.length > 0) {
-    const kafkaBus = new KafkaEventPipeline(brokers);
+    const kafkaBus = kafkaPipelineFactory(brokers);
     try {
       await kafkaBus.start();
       console.info(`[EventBus] Connected to Apache Kafka brokers: ${brokers.join(', ')}`);
