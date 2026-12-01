@@ -16,6 +16,8 @@ import { useGameStore } from './store/gameStore';
 import { TopHeaderHUD } from './components/TopHeaderHUD';
 import { Zen3DWorld } from './canvas/Zen3DWorld';
 import { ZenModalFallback } from './components/lazy/ZenModalFallback';
+import { CommunityDockHUD } from './components/community/CommunityDockHUD';
+import { communitySessionService } from './community/application/CommunitySessionService';
 
 // Lazy-loaded secondary modals & 2D canvas for code splitting & initial load performance
 const CharacterCreationModal = lazy(() => import('./components/CharacterCreationModal').then(m => ({ default: m.CharacterCreationModal })));
@@ -407,6 +409,7 @@ export default function App() {
             onAddMerit={(amount, x, y, label) => addMerit(amount, x, y, label)}
             spendStamina={spendStaminaHandler}
           />
+          <CommunityDockHUD />
         </main>
       ) : worldMode === 'OPEN_WORLD' ? (
         <main className="relative flex-1 w-full h-full overflow-hidden">
@@ -661,6 +664,7 @@ export default function App() {
           isFirstTime={isFirstLaunch}
           onSave={(updated) => {
             updateCharacter(updated);
+            communitySessionService.updateAppearance(updated);
             setShowCharModal(false);
             setIsFirstLaunch(false);
             spawnFloatingText(`Chào mừng Cư sĩ ${updated.name} 🙏`, 'text-amber-300 font-bold', 50, 40);

@@ -90,6 +90,9 @@ import { createShrineNpcEnsemble, type ShrineNpcEnsembleResult } from './world/n
 import { PilgrimageActionHud, type PilgrimageRitualType, GUANYIN_BLESSING_VERSES } from '../components/PilgrimageActionHud';
 import { SutraReaderModal } from '../components/SutraReaderModal';
 import { findSmartPath, hasLineOfSight, clampNavTargetToWalkable } from './world/navigation';
+import { RemotePlayerPool } from './world/npcs/remotePlayerPool';
+import { communitySessionService } from '../community/application/CommunitySessionService';
+import { useCommunityStore } from '../community/infrastructure/useCommunityStore';
 
 // CẤU HÌNH ĐỘNG HỌC DI CHUYỂN NHÂN VẬT CHÍNH (RESPONSIVE MOVEMENT CONFIG)
 const BASE_SPEED = 5.8; // m/s - Vận tốc đi bộ cơ bản (+61% so với 3.6 cũ)
@@ -1360,6 +1363,13 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
   // Keyboard navigation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      ) {
+        return;
+      }
       const code = e.code;
       if (code === 'KeyW' || code === 'ArrowUp') handleDirectionStart('up');
       if (code === 'KeyS' || code === 'ArrowDown') handleDirectionStart('down');
@@ -1368,6 +1378,13 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       if (code === 'ShiftLeft' || code === 'ShiftRight') isSprintingRef.current = true;
     };
     const handleKeyUp = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      ) {
+        return;
+      }
       const code = e.code;
       if (code === 'KeyW' || code === 'ArrowUp') handleDirectionEnd('up');
       if (code === 'KeyS' || code === 'ArrowDown') handleDirectionEnd('down');
@@ -2080,6 +2097,18 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     scene.add(mountainStairsData.group);
     mountainStairsRef.current = mountainStairsData;
 
+    // [CỘNG ĐỒNG TRỰC TUYẾN: POOL NHÂN VẬT ĐỒNG TU ZERO-ALLOCATION]
+    const remotePlayerPool = new RemotePlayerPool(scene);
+    const _netTransformPayload = {
+      x: 0,
+      y: 0.42,
+      z: 66,
+      yaw: Math.PI,
+      pose: 'STAND' as 'STAND' | 'LIE_DOWN' | 'SIT_EDGE' | 'INCENSE_BOW',
+      isMoving: false,
+    };
+    communitySessionService.start(character);
+
     // Destination Marker (Golden Lotus Ring) - Anti Z-fighting with polygonOffset & depthWrite: false
     const destGroup = new THREE.Group();
     const destRing = new THREE.Mesh(
@@ -2276,8 +2305,29 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       isDraggingOrbitRef.current = false;
       pointerDownButtonRef.current = -1;
 
-      // Click on ground to move: CHỈ kích hoạt khi người chơi click CHUỘT TRÁI (button 0) và KHÔNG kéo xoay camera
+      // Click on remote player avatar opens Private 1-1 Direct Chat & Voice panel
       const distMoved = Math.hypot(e.clientX - lastPointerDownPosRef.current.x, e.clientY - lastPointerDownPosRef.current.y);
+      if (downButton === 0 && !wasDraggingOrbit && distMoved <= 8) {
+        const peerGroups = remotePlayerPool.getInteractableGroups();
+        if (peerGroups.length > 0 && renderer && camera) {
+          const rect = renderer.domElement.getBoundingClientRect();
+          cursorScreenPosRef.current.set(
+            ((e.clientX - rect.left) / rect.width) * 2 - 1,
+            -((e.clientY - rect.top) / rect.height) * 2 + 1
+          );
+          raycaster.setFromCamera(cursorScreenPosRef.current, camera);
+          const peerHits = raycaster.intersectObjects(peerGroups, true);
+          if (peerHits.length > 0) {
+            const hitSid = peerHits[0].object.userData?.remoteSessionId as string | undefined;
+            if (hitSid) {
+              useCommunityStore.getState().openDirectChat(hitSid);
+              return;
+            }
+          }
+        }
+      }
+
+      // Click on ground to move: CHỈ kích hoạt khi người chơi click CHUỘT TRÁI (button 0) và KHÔNG kéo xoay camera
       if (downButton === 0 && !wasDraggingOrbit && distMoved <= 8 && hasGroundTargetRef.current) {
         const rawTargetX = cursorGroundPosRef.current.x;
         const rawTargetZ = cursorGroundPosRef.current.z;
@@ -3867,6 +3917,27 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         mountainStairsRef.current.update(stepCount * 0.016);
       }
 
+      // ──────────────────────────────────────────────────────────────────
+      // ĐỒNG BỘ CỘNG ĐỒNG TRỰC TUYẾN & PROXIMITY VOICE (ZERO-ALLOCATION)
+      // ──────────────────────────────────────────────────────────────────
+      _netTransformPayload.x = playerPosRef.current.x;
+      _netTransformPayload.y = playerPosRef.current.y;
+      _netTransformPayload.z = playerPosRef.current.z;
+      _netTransformPayload.yaw = monkGroupRef.current ? monkGroupRef.current.rotation.y : playerRotationRef.current;
+      _netTransformPayload.pose = monkPoseRef.current;
+      _netTransformPayload.isMoving = isWalkingStateRef.current;
+      communitySessionService.publishLocalTransform(_netTransformPayload);
+
+      const commState = useCommunityStore.getState();
+      remotePlayerPool.update(delta, stepCount * 0.016, commState.playersById, commState.selfSessionId);
+      if (stepCount % 6 === 0) {
+        communitySessionService.updateProximityVoiceGains(
+          playerPosRef.current.x,
+          playerPosRef.current.y,
+          playerPosRef.current.z
+        );
+      }
+
       // Update User Floating Flower Lanterns (Hoa đăng người chơi thả trôi trên hồ - Zero-Allocation)
       const lanternList = userLanternsRef.current;
       for (let lIdx = 0; lIdx < lanternList.length; lIdx++) {
@@ -4062,6 +4133,8 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       guanyinShrineData.dispose();
       shrineNpcData.dispose();
       mountainStairsData.dispose();
+      remotePlayerPool.dispose();
+      communitySessionService.stop();
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
       renderer.domElement.removeEventListener('contextmenu', handleContextMenu);
       renderer.domElement.removeEventListener('mousedown', handlePointerDown);
