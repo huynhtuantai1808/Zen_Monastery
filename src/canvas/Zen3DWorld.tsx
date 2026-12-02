@@ -2100,14 +2100,21 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     // [CỘNG ĐỒNG TRỰC TUYẾN: POOL NHÂN VẬT ĐỒNG TU ZERO-ALLOCATION]
     const remotePlayerPool = new RemotePlayerPool(scene);
     const _netTransformPayload = {
-      x: 0,
-      y: 0.42,
-      z: 66,
-      yaw: Math.PI,
+      x: playerPosRef.current.x,
+      y: playerPosRef.current.y,
+      z: playerPosRef.current.z,
+      yaw: playerRotationRef.current,
       pose: 'STAND' as 'STAND' | 'LIE_DOWN' | 'SIT_EDGE' | 'INCENSE_BOW',
       isMoving: false,
     };
-    communitySessionService.start(character);
+    communitySessionService.start(character, {
+      x: playerPosRef.current.x,
+      y: playerPosRef.current.y,
+      z: playerPosRef.current.z,
+      yaw: playerRotationRef.current,
+      pose: monkPoseRef.current,
+      isMoving: false,
+    });
 
     // Destination Marker (Golden Lotus Ring) - Anti Z-fighting with polygonOffset & depthWrite: false
     const destGroup = new THREE.Group();

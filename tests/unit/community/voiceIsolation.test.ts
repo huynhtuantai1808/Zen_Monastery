@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CommunityTransportPort, ServerToClientFrame } from '../../../src/community/application/ports';
+import { CommunitySessionService } from '../../../src/community/application/CommunitySessionService';
+import { useCommunityStore } from '../../../src/community/infrastructure/useCommunityStore';
 import { WebRtcVoiceManager } from '../../../src/community/infrastructure/webrtcVoiceManager';
 
 interface FakeSender {
@@ -135,5 +138,76 @@ describe('WebRtcVoiceManager Outbound Track Isolation (FR-005)', () => {
     await Promise.resolve();
     expect(directPc.senders[0].track).toBe(fakeTrack);
     expect(bystanderPc.senders[0].track).toBeNull();
+  });
+
+  it('auto-rejects incoming 3rd-party call_request with busy signal and surfaces busy notice to caller (Session 2026-12-02 Q2)', () => {
+    let onFrameCb: ((frame: ServerToClientFrame) => void) | null = null;
+    const sentFrames: unknown[] = [];
+    const mockTransport: CommunityTransportPort = {
+      connect: (onFrame, onState) => {
+        onFrameCb = onFrame;
+        onState('CONNECTED');
+      },
+      send: (frame) => sentFrames.push(frame),
+      disconnect: vi.fn(),
+    };
+
+    const service = new CommunitySessionService(mockTransport);
+    service.start({
+      name: 'Minh Hải 11',
+      gender: 'male',
+      robeColor: 'lam',
+      hairStyle: 'short',
+      accessory: 'beads',
+    });
+
+    const selfId = useCommunityStore.getState().selfSessionId!;
+    useCommunityStore.getState().setDirectCall({
+      peerSessionId: 'monk_peer_bb',
+      peerName: 'Tuệ An 22',
+      status: 'CONNECTED',
+      isSelfMuted: false,
+      isPeerMuted: false,
+    });
+
+    // 3rd player calls while self is already connected in 1-1 call with monk_peer_bb
+    onFrameCb?.({
+      type: 'webrtc_signal',
+      fromSessionId: 'monk_peer_cc',
+      scope: 'DIRECT',
+      signalType: 'call_request',
+      payload: null,
+    });
+
+    expect(useCommunityStore.getState().directCall?.peerSessionId).toBe('monk_peer_bb');
+    expect(sentFrames).toContainEqual({
+      type: 'webrtc_signal',
+      sessionId: selfId,
+      toSessionId: 'monk_peer_cc',
+      scope: 'DIRECT',
+      signalType: 'call_reject',
+      payload: 'busy',
+    });
+
+    // When caller receives busy call_reject, clears RINGING_OUT and sets busy toast
+    useCommunityStore.getState().setDirectCall({
+      peerSessionId: 'monk_peer_bb',
+      peerName: 'Tuệ An 22',
+      status: 'RINGING_OUT',
+      isSelfMuted: false,
+      isPeerMuted: false,
+    });
+    onFrameCb?.({
+      type: 'webrtc_signal',
+      fromSessionId: 'monk_peer_bb',
+      scope: 'DIRECT',
+      signalType: 'call_reject',
+      payload: 'busy',
+    });
+
+    expect(useCommunityStore.getState().directCall).toBeNull();
+    expect(useCommunityStore.getState().toastError).toBe('Đồng tu đang trong cuộc gọi riêng khác.');
+
+    service.stop();
   });
 });

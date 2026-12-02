@@ -7,6 +7,7 @@ export const MAX_CHAT_LENGTH = 240;
 export const MAX_NAME_LENGTH = 24;
 export const MAX_SIGNAL_PAYLOAD_BYTES = 16_384;
 export const MAX_PUBLIC_HISTORY = 100;
+export const LEGACY_DEFAULT_MONK_NAME = 'Tuệ Minh';
 
 export const SANCTUARY_BOUNDS = {
   minX: -51.5,
@@ -14,7 +15,7 @@ export const SANCTUARY_BOUNDS = {
   minY: -2.0,
   maxY: 18.0,
   minZ: -58.0,
-  maxZ: 66.0,
+  maxZ: 96.0,
 } as const;
 
 export type MonkPose = 'STAND' | 'LIE_DOWN' | 'SIT_EDGE' | 'INCENSE_BOW';

@@ -443,7 +443,22 @@ export class CommunitySessionService {
       case 'webrtc_signal': {
         if (frame.signalType === 'call_request') {
           const caller = store.playersById[frame.fromSessionId];
-          if (caller && (!store.directCall || store.directCall.status === 'IDLE')) {
+          if (
+            store.directCall &&
+            store.directCall.status !== 'IDLE' &&
+            store.directCall.peerSessionId !== frame.fromSessionId
+          ) {
+            if (this.sessionId) {
+              this.transport.send({
+                type: 'webrtc_signal',
+                sessionId: this.sessionId,
+                toSessionId: frame.fromSessionId,
+                scope: 'DIRECT',
+                signalType: 'call_reject',
+                payload: 'busy',
+              });
+            }
+          } else if (caller && (!store.directCall || store.directCall.status === 'IDLE')) {
             store.setDirectCall({
               peerSessionId: frame.fromSessionId,
               peerName: caller.appearance.name,
@@ -461,7 +476,9 @@ export class CommunitySessionService {
           if (store.directCall?.peerSessionId === frame.fromSessionId) {
             store.setToastError(
               frame.signalType === 'call_reject'
-                ? 'Đồng tu hiện chưa tiện nghe thoại.'
+                ? frame.payload === 'busy'
+                  ? 'Đồng tu đang trong cuộc gọi riêng khác.'
+                  : 'Đồng tu hiện chưa tiện nghe thoại.'
                 : 'Cuộc gọi thoại riêng đã kết thúc.'
             );
             store.setDirectCall(null);

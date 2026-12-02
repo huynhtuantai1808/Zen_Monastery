@@ -1,37 +1,105 @@
 import * as THREE from 'three';
 import type { EphemeralPlayerSession } from '../../../community/domain/entities';
-import { SHIRT_PALETTES } from '../../../services/characterLoader';
+import {
+  loadChibiCharacter,
+  type ChibiCharacterRig,
+} from '../../../services/characterLoader';
+import type {
+  AccessoryType,
+  CharacterAppearance,
+  GenderType,
+  HairStyleType,
+  RobeColorType,
+} from '../../../types/game';
+
+type RemoteActionName = 'idle' | 'walk' | 'sit' | 'incenseBow';
 
 interface RemoteAvatarEntry {
   sessionId: string;
   root: THREE.Group;
   bodyGroup: THREE.Group;
-  armL: THREE.Mesh;
-  armR: THREE.Mesh;
-  legL: THREE.Mesh;
-  legR: THREE.Mesh;
+  hitProxy: THREE.Mesh;
+  rig: ChibiCharacterRig | null;
+  rigLoadSeq: number;
+  disposed: boolean;
+  currentAction: RemoteActionName;
+  lastGender: GenderType;
+  lastRobeColor: RobeColorType;
+  lastHairStyle: HairStyleType;
+  lastAccessory: AccessoryType;
   speakRing: THREE.Mesh;
   nameSprite: THREE.Sprite;
   nameTex: THREE.CanvasTexture;
   nameCanvas: HTMLCanvasElement;
-  shirtMat: THREE.MeshStandardMaterial;
-  localMats: THREE.Material[];
-  localGeos: THREE.BufferGeometry[];
+  spriteMat: THREE.SpriteMaterial;
   targetX: number;
   targetY: number;
   targetZ: number;
   targetYaw: number;
-  walkPhase: number;
   lastBadgeKey: string;
   lastStatus: string;
+}
+
+function disposeChibiModelGroup(modelGroup: THREE.Group): void {
+  modelGroup.traverse((child) => {
+    if ((child as THREE.Mesh).isMesh) {
+      const mesh = child as THREE.Mesh;
+      mesh.geometry?.dispose();
+      const disposeMat = (mat: THREE.Material) => {
+        const standard = mat as THREE.MeshStandardMaterial & {
+          map?: THREE.Texture | null;
+        };
+        if (standard.map) {
+          standard.map.dispose();
+        }
+        // Preserve module-level gradientMap (toonGrad) shared across all Chibi rigs
+        mat.dispose();
+      };
+      if (Array.isArray(mesh.material)) {
+        for (let i = 0; i < mesh.material.length; i++) {
+          disposeMat(mesh.material[i]);
+        }
+      } else if (mesh.material) {
+        disposeMat(mesh.material);
+      }
+    }
+  });
+}
+
+function applyGraceOpacity(modelGroup: THREE.Group, isGrace: boolean): void {
+  modelGroup.traverse((child) => {
+    if ((child as THREE.Mesh).isMesh) {
+      const mesh = child as THREE.Mesh;
+      const updateMat = (mat: THREE.Material) => {
+        if (mat.userData.origTransparent === undefined) {
+          mat.userData.origTransparent = mat.transparent;
+          mat.userData.origOpacity = mat.opacity;
+        }
+        mat.transparent = isGrace || Boolean(mat.userData.origTransparent);
+        mat.opacity = isGrace ? 0.52 : Number(mat.userData.origOpacity ?? 1);
+        mat.needsUpdate = true;
+      };
+      if (Array.isArray(mesh.material)) {
+        for (let i = 0; i < mesh.material.length; i++) {
+          updateMat(mesh.material[i]);
+        }
+      } else if (mesh.material) {
+        updateMat(mesh.material);
+      }
+    }
+  });
 }
 
 export class RemotePlayerPool {
   private readonly parentScene: THREE.Scene;
   private readonly entries: Map<string, RemoteAvatarEntry> = new Map();
-  private readonly sharedSkinMat = new THREE.MeshStandardMaterial({ color: 0xffedd5, roughness: 0.55 });
-  private readonly sharedHairMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.78 });
-  private readonly sharedRingGeo = new THREE.RingGeometry(0.45, 0.58, 20);
+  private readonly sharedHitGeo = new THREE.CylinderGeometry(0.45, 0.45, 1.85, 8);
+  private readonly sharedHitMat = new THREE.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
+  private readonly sharedRingGeo = new THREE.RingGeometry(0.48, 0.62, 20);
   private readonly sharedRingMat = new THREE.MeshBasicMaterial({
     color: 0x34d399,
     side: THREE.DoubleSide,
@@ -52,24 +120,39 @@ export class RemotePlayerPool {
     return arr;
   }
 
+  private loadRigForEntry(entry: RemoteAvatarEntry, appearance: CharacterAppearance): void {
+    const seq = ++entry.rigLoadSeq;
+    void loadChibiCharacter(appearance)
+      .then((rig) => {
+        if (entry.disposed || seq !== entry.rigLoadSeq) {
+          rig.mixer.stopAllAction();
+          disposeChibiModelGroup(rig.modelGroup);
+          return;
+        }
+
+        if (entry.rig) {
+          entry.rig.mixer.stopAllAction();
+          entry.bodyGroup.remove(entry.rig.modelGroup);
+          disposeChibiModelGroup(entry.rig.modelGroup);
+        }
+
+        rig.modelGroup.traverse((child) => {
+          child.userData.remoteSessionId = entry.sessionId;
+        });
+
+        applyGraceOpacity(rig.modelGroup, entry.lastStatus === 'DISCONNECTED_GRACE');
+        rig.actions.idle.play();
+
+        entry.rig = rig;
+        entry.currentAction = 'idle';
+        entry.bodyGroup.add(rig.modelGroup);
+      })
+      .catch(() => {
+        // Keep proxy clickable if WebGL/canvas rig fails asynchronously
+      });
+  }
+
   private createEntry(session: EphemeralPlayerSession): RemoteAvatarEntry {
-    const localGeos: THREE.BufferGeometry[] = [];
-    const localMats: THREE.Material[] = [];
-
-    const palette = SHIRT_PALETTES[session.appearance.robeColor] || SHIRT_PALETTES.lam;
-    const robeColor = session.appearance.gender === 'female' ? palette.femaleShirt : palette.maleShirt;
-
-    const shirtMat = new THREE.MeshStandardMaterial({
-      color: robeColor,
-      roughness: 0.72,
-      transparent: false,
-      opacity: 1.0,
-    });
-    localMats.push(shirtMat);
-
-    const pantsMat = new THREE.MeshStandardMaterial({ color: palette.pants, roughness: 0.78 });
-    localMats.push(pantsMat);
-
     const root = new THREE.Group();
     root.name = `RemoteMonk_${session.sessionId}`;
     root.userData.remoteSessionId = session.sessionId;
@@ -80,65 +163,11 @@ export class RemotePlayerPool {
     bodyGroup.userData.remoteSessionId = session.sessionId;
     root.add(bodyGroup);
 
-    // Torso
-    const torsoGeo = new THREE.CylinderGeometry(0.24, 0.30, 0.72, 10);
-    localGeos.push(torsoGeo);
-    const torso = new THREE.Mesh(torsoGeo, shirtMat);
-    torso.position.set(0, 0.88, 0);
-    torso.castShadow = true;
-    torso.userData.remoteSessionId = session.sessionId;
-    bodyGroup.add(torso);
-
-    // Head
-    const headGeo = new THREE.SphereGeometry(0.22, 12, 10);
-    localGeos.push(headGeo);
-    const head = new THREE.Mesh(headGeo, this.sharedSkinMat);
-    head.position.set(0, 1.44, 0);
-    head.castShadow = true;
-    head.userData.remoteSessionId = session.sessionId;
-    bodyGroup.add(head);
-
-    // Hair / Hat hint
-    if (session.appearance.hairStyle !== 'shaved') {
-      const hairGeo = new THREE.SphereGeometry(0.228, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56);
-      localGeos.push(hairGeo);
-      const hair = new THREE.Mesh(hairGeo, this.sharedHairMat);
-      hair.position.set(0, 1.45, -0.01);
-      bodyGroup.add(hair);
-
-      if (session.appearance.hairStyle === 'bun') {
-        const bunGeo = new THREE.SphereGeometry(0.08, 8, 8);
-        localGeos.push(bunGeo);
-        const bun = new THREE.Mesh(bunGeo, this.sharedHairMat);
-        bun.position.set(0, 1.69, -0.06);
-        bodyGroup.add(bun);
-      }
-    }
-
-    // Limbs
-    const armGeo = new THREE.CylinderGeometry(0.07, 0.06, 0.54, 8);
-    localGeos.push(armGeo);
-    const armL = new THREE.Mesh(armGeo, shirtMat);
-    armL.position.set(-0.31, 0.90, 0);
-    armL.castShadow = true;
-    bodyGroup.add(armL);
-
-    const armR = new THREE.Mesh(armGeo, shirtMat);
-    armR.position.set(0.31, 0.90, 0);
-    armR.castShadow = true;
-    bodyGroup.add(armR);
-
-    const legGeo = new THREE.CylinderGeometry(0.085, 0.075, 0.54, 8);
-    localGeos.push(legGeo);
-    const legL = new THREE.Mesh(legGeo, pantsMat);
-    legL.position.set(-0.12, 0.28, 0);
-    legL.castShadow = true;
-    bodyGroup.add(legL);
-
-    const legR = new THREE.Mesh(legGeo, pantsMat);
-    legR.position.set(0.12, 0.28, 0);
-    legR.castShadow = true;
-    bodyGroup.add(legR);
+    // Lightweight invisible cylinder collider ensures immediate raycasting before async Chibi rig attaches
+    const hitProxy = new THREE.Mesh(this.sharedHitGeo, this.sharedHitMat);
+    hitProxy.position.set(0, 0.95, 0);
+    hitProxy.userData.remoteSessionId = session.sessionId;
+    bodyGroup.add(hitProxy);
 
     // Ground Voice Speaking Pulse Ring
     const speakRing = new THREE.Mesh(this.sharedRingGeo, this.sharedRingMat);
@@ -152,10 +181,9 @@ export class RemotePlayerPool {
     nameCanvas.height = 80;
     const nameTex = new THREE.CanvasTexture(nameCanvas);
     const spriteMat = new THREE.SpriteMaterial({ map: nameTex, transparent: true, depthTest: false });
-    localMats.push(spriteMat);
 
     const nameSprite = new THREE.Sprite(spriteMat);
-    nameSprite.position.set(0, 2.08, 0);
+    nameSprite.position.set(0, 2.25, 0);
     nameSprite.scale.set(2.4, 0.6, 1);
     nameSprite.userData.remoteSessionId = session.sessionId;
     root.add(nameSprite);
@@ -164,27 +192,30 @@ export class RemotePlayerPool {
       sessionId: session.sessionId,
       root,
       bodyGroup,
-      armL,
-      armR,
-      legL,
-      legR,
+      hitProxy,
+      rig: null,
+      rigLoadSeq: 0,
+      disposed: false,
+      currentAction: 'idle',
+      lastGender: session.appearance.gender,
+      lastRobeColor: session.appearance.robeColor,
+      lastHairStyle: session.appearance.hairStyle,
+      lastAccessory: session.appearance.accessory,
       speakRing,
       nameSprite,
       nameTex,
       nameCanvas,
-      shirtMat,
-      localMats,
-      localGeos,
+      spriteMat,
       targetX: session.transform.x,
       targetY: session.transform.y,
       targetZ: session.transform.z,
       targetYaw: session.transform.yaw,
-      walkPhase: 0,
       lastBadgeKey: '',
       lastStatus: session.status,
     };
 
     this.drawNameplate(entry, session);
+    this.loadRigForEntry(entry, session.appearance);
     this.parentScene.add(root);
     this.entries.set(session.sessionId, entry);
     return entry;
@@ -200,7 +231,6 @@ export class RemotePlayerPool {
 
     ctx.clearRect(0, 0, 320, 80);
 
-    // Rounded pill backdrop
     ctx.fillStyle =
       session.status === 'DISCONNECTED_GRACE' ? 'rgba(30, 41, 59, 0.72)' : 'rgba(24, 24, 27, 0.82)';
     ctx.beginPath();
@@ -227,11 +257,59 @@ export class RemotePlayerPool {
     entry.nameTex.needsUpdate = true;
   }
 
+  private syncRigAnimation(
+    entry: RemoteAvatarEntry,
+    peer: EphemeralPlayerSession,
+    delta: number
+  ): void {
+    const rig = entry.rig;
+    if (!rig) return;
+
+    let target: RemoteActionName = 'idle';
+    if (peer.transform.pose === 'LIE_DOWN') {
+      entry.bodyGroup.position.y = 0.25;
+      entry.bodyGroup.rotation.x = -Math.PI / 2;
+    } else {
+      entry.bodyGroup.position.y = 0;
+      entry.bodyGroup.rotation.x = 0;
+      if (peer.transform.isMoving && peer.status === 'ACTIVE') {
+        target = 'walk';
+      } else if (peer.transform.pose === 'SIT_EDGE') {
+        target = 'sit';
+      } else if (peer.transform.pose === 'INCENSE_BOW') {
+        target = 'incenseBow';
+      }
+    }
+
+    if (target !== entry.currentAction) {
+      const prevAction = rig.actions[entry.currentAction];
+      const nextAction = rig.actions[target];
+      if (prevAction && nextAction && prevAction !== nextAction) {
+        nextAction.reset().enabled = true;
+        nextAction.setEffectiveTimeScale(target === 'walk' ? 1.15 : 1.0);
+        nextAction.setEffectiveWeight(1.0);
+        prevAction.crossFadeTo(nextAction, 0.22, true);
+        nextAction.play();
+      } else if (nextAction) {
+        nextAction.reset().play();
+      }
+      entry.currentAction = target;
+    }
+
+    rig.mixer.update(delta);
+  }
+
   private disposeEntry(entry: RemoteAvatarEntry): void {
+    entry.disposed = true;
+    entry.rigLoadSeq++;
     this.parentScene.remove(entry.root);
     entry.nameTex.dispose();
-    for (let i = 0; i < entry.localGeos.length; i++) entry.localGeos[i].dispose();
-    for (let i = 0; i < entry.localMats.length; i++) entry.localMats[i].dispose();
+    entry.spriteMat.dispose();
+    if (entry.rig) {
+      entry.rig.mixer.stopAllAction();
+      disposeChibiModelGroup(entry.rig.modelGroup);
+      entry.rig = null;
+    }
   }
 
   /**
@@ -263,6 +341,20 @@ export class RemotePlayerPool {
         entry = this.createEntry(peer);
       }
 
+      // Rebuild rig only if appearance attributes changed (zero string alloc per frame)
+      if (
+        peer.appearance.gender !== entry.lastGender ||
+        peer.appearance.robeColor !== entry.lastRobeColor ||
+        peer.appearance.hairStyle !== entry.lastHairStyle ||
+        peer.appearance.accessory !== entry.lastAccessory
+      ) {
+        entry.lastGender = peer.appearance.gender;
+        entry.lastRobeColor = peer.appearance.robeColor;
+        entry.lastHairStyle = peer.appearance.hairStyle;
+        entry.lastAccessory = peer.appearance.accessory;
+        this.loadRigForEntry(entry, peer.appearance);
+      }
+
       entry.targetX = peer.transform.x;
       entry.targetY = peer.transform.y;
       entry.targetZ = peer.transform.z;
@@ -280,10 +372,9 @@ export class RemotePlayerPool {
       // Translucent resting appearance during 10-min grace window
       if (entry.lastStatus !== peer.status) {
         entry.lastStatus = peer.status;
-        const isGrace = peer.status === 'DISCONNECTED_GRACE';
-        entry.shirtMat.transparent = isGrace;
-        entry.shirtMat.opacity = isGrace ? 0.52 : 1.0;
-        entry.shirtMat.needsUpdate = true;
+        if (entry.rig) {
+          applyGraceOpacity(entry.rig.modelGroup, peer.status === 'DISCONNECTED_GRACE');
+        }
       }
 
       // Speaking ground pulse
@@ -294,46 +385,7 @@ export class RemotePlayerPool {
       }
 
       this.drawNameplate(entry, peer);
-
-      // Pose / Walking limb animation
-      if (peer.transform.pose === 'SIT_EDGE') {
-        entry.bodyGroup.position.y = -0.26;
-        entry.bodyGroup.rotation.x = 0;
-        entry.legL.rotation.x = -1.2;
-        entry.legR.rotation.x = -1.2;
-        entry.armL.rotation.x = -0.3;
-        entry.armR.rotation.x = -0.3;
-      } else if (peer.transform.pose === 'INCENSE_BOW') {
-        entry.bodyGroup.position.y = 0;
-        entry.bodyGroup.rotation.x = 0.28 + Math.sin(elapsedSec * 2.5) * 0.12;
-        entry.armL.rotation.x = -0.9;
-        entry.armR.rotation.x = -0.9;
-        entry.legL.rotation.x = 0;
-        entry.legR.rotation.x = 0;
-      } else if (peer.transform.pose === 'LIE_DOWN') {
-        entry.bodyGroup.position.y = 0.25;
-        entry.bodyGroup.rotation.x = -Math.PI / 2;
-        entry.legL.rotation.x = 0;
-        entry.legR.rotation.x = 0;
-        entry.armL.rotation.x = 0;
-        entry.armR.rotation.x = 0;
-      } else if (peer.transform.isMoving && peer.status === 'ACTIVE') {
-        entry.bodyGroup.position.y = 0;
-        entry.bodyGroup.rotation.x = 0;
-        entry.walkPhase += delta * 9.0;
-        const swing = Math.sin(entry.walkPhase) * 0.48;
-        entry.legL.rotation.x = swing;
-        entry.legR.rotation.x = -swing;
-        entry.armL.rotation.x = -swing * 0.7;
-        entry.armR.rotation.x = swing * 0.7;
-      } else {
-        entry.bodyGroup.position.y = 0;
-        entry.bodyGroup.rotation.x = 0;
-        entry.legL.rotation.x *= 0.85;
-        entry.legR.rotation.x *= 0.85;
-        entry.armL.rotation.x *= 0.85;
-        entry.armR.rotation.x *= 0.85;
-      }
+      this.syncRigAnimation(entry, peer, delta);
     }
   }
 
@@ -342,8 +394,8 @@ export class RemotePlayerPool {
       this.disposeEntry(entry);
     }
     this.entries.clear();
-    this.sharedSkinMat.dispose();
-    this.sharedHairMat.dispose();
+    this.sharedHitGeo.dispose();
+    this.sharedHitMat.dispose();
     this.sharedRingGeo.dispose();
     this.sharedRingMat.dispose();
   }

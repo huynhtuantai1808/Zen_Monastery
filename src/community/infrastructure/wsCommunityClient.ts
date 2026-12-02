@@ -52,6 +52,17 @@ export function touchEphemeralSessionId(sessionId: string, nowMs: number = Date.
 }
 
 /**
+ * Returns true if an unexpired (<10 minute) anonymous session token currently
+ * exists in localStorage without modifying or regenerating it.
+ */
+export function hasActiveEphemeralSessionToken(nowMs: number = Date.now()): boolean {
+  if (typeof window === 'undefined') return false;
+  const rawToken = readSafeStorage(window.localStorage, SESSION_STORAGE_KEY);
+  if (!rawToken) return false;
+  return parseEphemeralToken(rawToken, nowMs, EPHEMERAL_TOKEN_TTL_MS).ok;
+}
+
+/**
  * Generates or resumes a strictly random anonymous session ID backed by a 10-minute TTL
  * token in localStorage so closing and reopening the web app within 10 minutes resumes
  * the exact same monk without storing any personal information.

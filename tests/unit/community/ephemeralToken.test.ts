@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   EPHEMERAL_TOKEN_TTL_MS,
   parseEphemeralToken,
   serializeEphemeralToken,
 } from '../../../src/community/domain/ephemeralToken';
+import { hasActiveEphemeralSessionToken } from '../../../src/community/infrastructure/wsCommunityClient';
 
 describe('Ephemeral 10-minute Session Token (FR-003, Constitution II & III)', () => {
   it('resumes valid anonymous session within 10 minutes (600_000 ms) without retaining PII', () => {
@@ -64,5 +65,29 @@ describe('Ephemeral 10-minute Session Token (FR-003, Constitution II & III)', ()
     expect(
       parseEphemeralToken(JSON.stringify({ sessionId: 'monk_valid123', lastActiveAt: 'NaN' }), now).ok
     ).toBe(false);
+  });
+
+  describe('hasActiveEphemeralSessionToken (Session 2026-12-02 Q1)', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('returns true only when an unexpired 10-minute token exists in localStorage', () => {
+      const baseTime = 1_700_000_000_000;
+      const store = new Map<string, string>();
+      store.set('tinh-tam-ephemeral-session-token', serializeEphemeralToken('monk_keepme11', baseTime));
+
+      vi.stubGlobal('window', {
+        localStorage: {
+          getItem: (k: string) => store.get(k) ?? null,
+        },
+      });
+
+      expect(hasActiveEphemeralSessionToken(baseTime + EPHEMERAL_TOKEN_TTL_MS - 1_000)).toBe(true);
+      expect(hasActiveEphemeralSessionToken(baseTime + EPHEMERAL_TOKEN_TTL_MS + 1_000)).toBe(false);
+
+      store.clear();
+      expect(hasActiveEphemeralSessionToken(baseTime)).toBe(false);
+    });
   });
 });

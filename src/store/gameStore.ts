@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 import type { PlayerStats, ZoneId, ZoneInfo, Quest, JournalEntry, CharacterAppearance, GraphicsQuality } from '../types/game';
 import { soundEngine } from '../services/audioEngine';
+import { LEGACY_DEFAULT_MONK_NAME } from '../community/domain/entities';
+import { generateRandomMonkAppearance } from '../community/domain/randomIdentity';
+import { hasActiveEphemeralSessionToken } from '../community/infrastructure/wsCommunityClient';
 
 export const ZONES: Record<ZoneId, ZoneInfo> = {
   sanChua: {
@@ -141,6 +144,7 @@ export interface GameState {
   // Graphics Settings
   graphicsQuality: GraphicsQuality;
   setGraphicsQuality: (quality: GraphicsQuality) => void;
+  characterCustomized: boolean;
 
   // Quest & Knowledge Progress
   questProgress: Record<string, { current: number; completed: boolean }>;
@@ -185,14 +189,9 @@ export const useGameStore = create<GameState>((set, get) => ({
     weather: 'sunny',
     currentZone: 'sanChua',
     unlockedZones: ['sanChua', 'nhaBep'],
-    character: {
-      name: 'Tuệ Minh',
-      gender: 'male',
-      robeColor: 'lam',
-      hairStyle: 'short',
-      accessory: 'beads',
-    },
+    character: generateRandomMonkAppearance(),
   },
+  characterCustomized: false,
   quests: INITIAL_QUESTS,
   journal: INITIAL_JOURNAL,
   antiRushAlert: null,
@@ -248,6 +247,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   updateCharacter: (character: CharacterAppearance) => {
     const { stats } = get();
     set({
+      characterCustomized: true,
       stats: {
         ...stats,
         character,
@@ -511,8 +511,8 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   saveToStorage: () => {
     try {
-      const { stats, quests, journal, graphicsQuality, questProgress, unlockedQuotes } = get();
-      const payload = { stats, quests, journal, graphicsQuality, questProgress, unlockedQuotes };
+      const { stats, quests, journal, graphicsQuality, questProgress, unlockedQuotes, characterCustomized } = get();
+      const payload = { stats, quests, journal, graphicsQuality, questProgress, unlockedQuotes, characterCustomized };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // Ignore storage errors
@@ -530,12 +530,20 @@ export const useGameStore = create<GameState>((set, get) => ({
         const parsed = JSON.parse(data);
         const current = get();
         // Support both gameStore payload and legacy App.tsx payload
-        const char = parsed.character || parsed.stats?.character || current.stats.character;
+        let char = parsed.character || parsed.stats?.character || current.stats.character;
+        const wasCustomized = Boolean(parsed.characterCustomized);
+        const hasActiveSession = hasActiveEphemeralSessionToken();
+        let needsSaveUpgrade = false;
+        if (!wasCustomized && (!hasActiveSession || char?.name === LEGACY_DEFAULT_MONK_NAME)) {
+          char = generateRandomMonkAppearance();
+          needsSaveUpgrade = true;
+        }
         const lvl = typeof parsed.level === 'number' ? parsed.level : (parsed.stats?.level ?? current.stats.level);
         const merit = typeof parsed.merit === 'number' ? parsed.merit : (parsed.stats?.congDuc ?? current.stats.congDuc);
         const stam = typeof parsed.stamina === 'number' ? parsed.stamina : (parsed.stats?.tamLuc ?? current.stats.tamLuc);
 
         set({
+          characterCustomized: wasCustomized,
           stats: {
             ...current.stats,
             ...(parsed.stats || {}),
@@ -552,6 +560,12 @@ export const useGameStore = create<GameState>((set, get) => ({
           questProgress: parsed.questProgress || current.questProgress,
           unlockedQuotes: parsed.unlockedQuotes || current.unlockedQuotes,
         });
+        if (needsSaveUpgrade) {
+          get().saveToStorage();
+        }
+      } else {
+        // Persist initial generated random identity so tab refreshes within 10m stay consistent
+        get().saveToStorage();
       }
     } catch {
       // Ignore parse errors
