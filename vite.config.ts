@@ -14,6 +14,15 @@ export default defineConfig({
       },
     },
   },
+  preview: {
+    proxy: {
+      '/ws-community': {
+        target: 'ws://localhost:3001',
+        ws: true,
+        changeOrigin: true,
+      },
+    },
+  },
   build: {
     chunkSizeWarningLimit: 1000,
     rollupOptions: {

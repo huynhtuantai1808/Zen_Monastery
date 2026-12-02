@@ -160,7 +160,7 @@ export const CommunityDockHUD: React.FC = () => {
               <div className="h-48 overflow-y-auto p-3 space-y-1.5 text-xs">
                 {connectionState !== 'CONNECTED' && (
                   <div className="p-2 rounded-xl bg-stone-900/80 border border-stone-700/70 text-[11px] text-stone-300 font-serif">
-                    Chế độ Cá Nhân (Offline): Chạy <code className="text-amber-300">npm run server</code> để đồng bộ trực tuyến cùng các đồng tu.
+                    Chế độ Cá Nhân (Offline): Chưa kết nối được kênh <code className="text-amber-300">/ws-community</code> tới máy chủ cộng đồng (cổng <code className="text-amber-300">3001</code>).
                   </div>
                 )}
 
