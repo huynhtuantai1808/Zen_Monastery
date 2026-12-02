@@ -3,6 +3,10 @@ import { Partitioners } from 'kafkajs';
 import {
   buildKafkaProducerConfig,
   createEventBus,
+  ensureRequiredTopics,
+  TOPIC_CHAT,
+  TOPIC_LIFECYCLE,
+  TOPIC_PRESENCE,
   waitForGroupCoordinator,
 } from '../../../server/src/infrastructure/kafkaEventPipeline';
 
@@ -83,5 +87,29 @@ describe('KafkaEventPipeline Coordinator Warmup & Partitioner (T043, T044)', () 
         process.env.KAFKA_ENABLED = prevEnabled;
       }
     }
+  });
+
+  it('creates only missing topics so restarts do not trigger KafkaJS Topic creation errors', async () => {
+    const createTopics = vi.fn(async () => true);
+    const mockAdmin = {
+      listTopics: vi.fn(async () => [TOPIC_PRESENCE, TOPIC_CHAT]),
+      createTopics,
+    };
+
+    await ensureRequiredTopics(mockAdmin);
+    expect(mockAdmin.listTopics).toHaveBeenCalledTimes(1);
+    expect(createTopics).toHaveBeenCalledTimes(1);
+    expect(createTopics).toHaveBeenCalledWith({
+      waitForLeaders: true,
+      topics: [{ topic: TOPIC_LIFECYCLE, numPartitions: 1, replicationFactor: 1 }],
+    });
+
+    // When all topics already exist, createTopics must NOT be called at all
+    const mockAllExisting = {
+      listTopics: vi.fn(async () => [TOPIC_PRESENCE, TOPIC_CHAT, TOPIC_LIFECYCLE]),
+      createTopics: vi.fn(async () => true),
+    };
+    await ensureRequiredTopics(mockAllExisting);
+    expect(mockAllExisting.createTopics).not.toHaveBeenCalled();
   });
 });

@@ -62,6 +62,33 @@ export async function waitForGroupCoordinator(
     : new Error(String(lastErr ?? 'Kafka GroupCoordinator unavailable'));
 }
 
+const REQUIRED_TOPICS = [
+  { topic: TOPIC_PRESENCE, numPartitions: 3, replicationFactor: 1 },
+  { topic: TOPIC_CHAT, numPartitions: 1, replicationFactor: 1 },
+  { topic: TOPIC_LIFECYCLE, numPartitions: 1, replicationFactor: 1 },
+];
+
+/**
+ * Checks existing topics via Admin.listTopics() first and creates only missing topics
+ * so restarts do not emit noisy KafkaJS "Topic creation errors" on pre-existing topics.
+ */
+export async function ensureRequiredTopics(admin: {
+  listTopics(): Promise<string[]>;
+  createTopics(options: {
+    waitForLeaders?: boolean;
+    topics: Array<{ topic: string; numPartitions: number; replicationFactor: number }>;
+  }): Promise<boolean>;
+}): Promise<void> {
+  const existing = new Set(await admin.listTopics());
+  const missing = REQUIRED_TOPICS.filter((t) => !existing.has(t.topic));
+  if (missing.length === 0) return;
+
+  await admin.createTopics({
+    waitForLeaders: true,
+    topics: missing,
+  });
+}
+
 class InMemoryEventPipeline implements EventBusPort {
   public readonly mode = 'IN_MEMORY' as const;
   private presenceHandlers: Array<(updates: CoalescedPresenceUpdate[]) => void> = [];
@@ -136,14 +163,7 @@ class KafkaEventPipeline implements EventBusPort {
     const admin = this.kafka.admin();
     await admin.connect();
     try {
-      await admin.createTopics({
-        waitForLeaders: true,
-        topics: [
-          { topic: TOPIC_PRESENCE, numPartitions: 3, replicationFactor: 1 },
-          { topic: TOPIC_CHAT, numPartitions: 1, replicationFactor: 1 },
-          { topic: TOPIC_LIFECYCLE, numPartitions: 1, replicationFactor: 1 },
-        ],
-      });
+      await ensureRequiredTopics(admin);
       await waitForGroupCoordinator(admin, this.groupId);
     } finally {
       await admin.disconnect().catch(() => {});

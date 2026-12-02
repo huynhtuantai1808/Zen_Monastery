@@ -18,22 +18,11 @@ export default defineConfig({
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {
+        // Keep only self-contained pure-ESM Three.js isolated; avoid splitting React/Zustand
+        // into manual chunks under Vite 8/Rolldown so shared CJS helpers never form circular chunks.
         manualChunks(id: string) {
           if (id.includes('node_modules/three')) {
             return 'vendor-three';
-          }
-          if (
-            id.includes('node_modules/react') ||
-            id.includes('node_modules/react-dom') ||
-            id.includes('node_modules/zustand')
-          ) {
-            return 'vendor-react';
-          }
-          if (
-            id.includes('node_modules/lucide-react') ||
-            id.includes('node_modules/canvas-confetti')
-          ) {
-            return 'vendor-ui';
           }
         },
       },
