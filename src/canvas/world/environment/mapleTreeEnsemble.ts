@@ -26,9 +26,15 @@ export interface MapleTreeInstanceConfig {
   trunkRadius: number;
 }
 
+export interface MapleTreeEnsembleOptions {
+  lightweight?: boolean;
+  onLoaded?: () => void;
+}
+
 export interface MapleTreeEnsembleResult {
   group: THREE.Group;
   treeObstacles: CircleObstacle[];
+  setLightweightMode: (lightweight: boolean) => void;
   dispose: () => void;
 }
 
@@ -330,7 +336,14 @@ function buildInstancedGroup(mergedSet: MergedSlot[], configs: MapleTreeInstance
 // PUBLIC API
 // =======================================================================
 
-export function createMapleTreeEnsemble(onLoaded?: () => void): MapleTreeEnsembleResult {
+export function createMapleTreeEnsemble(
+  optionsOrCallback?: MapleTreeEnsembleOptions | (() => void)
+): MapleTreeEnsembleResult {
+  const options: MapleTreeEnsembleOptions =
+    typeof optionsOrCallback === 'function'
+      ? { onLoaded: optionsOrCallback }
+      : optionsOrCallback || {};
+
   const masterGroup = new THREE.Group();
   masterGroup.name = 'Monastery_Perimeter_Maple_Trees';
 
@@ -340,31 +353,49 @@ export function createMapleTreeEnsemble(onLoaded?: () => void): MapleTreeEnsembl
   const placeholder = createPlaceholderInstances(configs);
   masterGroup.add(placeholder);
 
-  // Async: load → merge → swap to instanced GLTF
   let isDisposed = false;
-  loadMergedMaterialSet()
-    .then((mergedSet) => {
-      if (isDisposed) return;
-      const instancedGroup = buildInstancedGroup(mergedSet, configs);
+  let isLightweight = Boolean(options.lightweight);
+  let instancedGroup: THREE.Group | null = null;
+  let gltfLoadRequested = false;
 
-      // Atomic swap
-      masterGroup.remove(placeholder);
-      placeholder.traverse((child) => {
-        if (child instanceof THREE.InstancedMesh) {
-          child.geometry.dispose();
-          if (!Array.isArray(child.material)) child.material.dispose();
-        }
+  const ensureGltfLoaded = () => {
+    if (gltfLoadRequested || isDisposed || isLightweight) return;
+    gltfLoadRequested = true;
+    loadMergedMaterialSet()
+      .then((mergedSet) => {
+        if (isDisposed) return;
+        const built = buildInstancedGroup(mergedSet, configs);
+        instancedGroup = built;
+        built.visible = !isLightweight;
+        placeholder.visible = isLightweight;
+        masterGroup.add(built);
+        if (options.onLoaded) options.onLoaded();
+      })
+      .catch(() => {
+        // Keep placeholders — no crash
       });
-      masterGroup.add(instancedGroup);
-      if (onLoaded) onLoaded();
-    })
-    .catch(() => {
-      // Keep placeholders — no crash
-    });
+  };
+
+  if (!isLightweight) {
+    ensureGltfLoaded();
+  }
+
+  const setLightweightMode = (lightweight: boolean) => {
+    isLightweight = lightweight;
+    if (instancedGroup) {
+      instancedGroup.visible = !lightweight;
+      placeholder.visible = lightweight;
+    } else {
+      placeholder.visible = true;
+      if (!lightweight) {
+        ensureGltfLoaded();
+      }
+    }
+  };
 
   const dispose = () => {
     isDisposed = true;
-    masterGroup.traverse((child) => {
+    placeholder.traverse((child) => {
       if (child instanceof THREE.InstancedMesh || child instanceof THREE.Mesh) {
         child.geometry.dispose();
         if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose());
@@ -372,12 +403,13 @@ export function createMapleTreeEnsemble(onLoaded?: () => void): MapleTreeEnsembl
       }
     });
     masterGroup.clear();
-    // cachedMergedSet kept alive intentionally (singleton across hot-reload)
+    // cachedMergedSet kept alive intentionally (singleton across remounts)
   };
 
   return {
     group: masterGroup,
     treeObstacles: getMapleTreeColliders(),
+    setLightweightMode,
     dispose,
   };
 }

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { CharacterAppearance, GraphicsQuality } from '../../types/game';
+import type { PerformanceProfile } from '../../performance/domain';
 import type { BuddhistFortuneLot } from '../../data/buddhistFortuneLots';
 import type { TempleZoneInfo } from '../Zen3DWorld';
 
@@ -103,6 +104,7 @@ export interface ZenWebGlCommands {
   tiltCameraUp: () => void;
   setDayNight: (isNight: boolean) => void;
   setGraphicsQuality: (quality: GraphicsQuality) => void;
+  setPerformanceProfile: (profile: PerformanceProfile) => void;
   updateCharacter: (char: CharacterAppearance) => void;
   drawFortune: () => void;
   talkToTeaMaster: () => void;
@@ -211,6 +213,7 @@ const defaultCommands: ZenWebGlCommands = {
   tiltCameraUp: () => {},
   setDayNight: () => {},
   setGraphicsQuality: () => {},
+  setPerformanceProfile: () => {},
   updateCharacter: () => {},
   drawFortune: () => {},
   talkToTeaMaster: () => {},

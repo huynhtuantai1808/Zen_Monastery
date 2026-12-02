@@ -1,9 +1,9 @@
-import React, { useEffect, useRef, useState, useCallback, memo } from 'react';
+import React, { useEffect, useRef, useState, useCallback, memo, lazy, Suspense } from 'react';
 import * as THREE from 'three';
 import { soundEngine } from '../services/audioEngine';
 import { useGameStore } from '../store/gameStore';
 import type { CharacterAppearance } from '../types/game';
-import { loadChibiCharacter } from '../services/characterLoader';
+import { loadChibiCharacter, disposeCachedFaceTextures } from '../services/characterLoader';
 import { preloadMonkVoiceAudio, stopAbbotVoice } from '../services/monkVoiceService';
 import { preloadTueTamVoice, speakTueTamVoice, stopTueTamVoice } from '../services/tueTamVoiceService';
 import { useZenBridge, zenWorldBridge } from './bridge/zenWorldBridge';
@@ -88,11 +88,24 @@ import {
 } from './world/buildings/mountainStoneStairsEnsemble';
 import { createShrineNpcEnsemble, type ShrineNpcEnsembleResult } from './world/npcs/shrineNpcs';
 import { PilgrimageActionHud, type PilgrimageRitualType, GUANYIN_BLESSING_VERSES } from '../components/PilgrimageActionHud';
-import { SutraReaderModal } from '../components/SutraReaderModal';
+const SutraReaderModal = lazy(() =>
+  import('../components/SutraReaderModal').then((m) => ({ default: m.SutraReaderModal }))
+);
 import { findSmartPath, hasLineOfSight, clampNavTargetToWalkable } from './world/navigation';
 import { RemotePlayerPool } from './world/npcs/remotePlayerPool';
 import { communitySessionService } from '../community/application/CommunitySessionService';
 import { useCommunityStore } from '../community/infrastructure/useCommunityStore';
+import {
+  resolvePerformanceProfile,
+  clampFrameDeltaSec,
+  shouldExecutePacedTick,
+  normalizeQualityTier,
+  getPresetDefaultSettings,
+  evaluateDistanceLod,
+  shouldUpdateStep,
+  createFrameHealthMonitor,
+  type PerformanceProfile,
+} from '../performance/domain';
 
 // CẤU HÌNH ĐỘNG HỌC DI CHUYỂN NHÂN VẬT CHÍNH (RESPONSIVE MOVEMENT CONFIG)
 const BASE_SPEED = 5.8; // m/s - Vận tốc đi bộ cơ bản (+61% so với 3.6 cũ)
@@ -142,7 +155,9 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
   onAddMerit,
   spendStamina,
 }) => {
-  const graphicsQuality = useGameStore((state) => state.graphicsQuality);
+  const performanceSettings = useGameStore((state) => state.performanceSettings);
+  const activeProfileRef = useRef<PerformanceProfile>(resolvePerformanceProfile(performanceSettings));
+  const mapleEnsembleRef = useRef<ReturnType<typeof createMapleTreeEnsemble> | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [isNightMode, setIsNightMode] = useState<boolean>(timePhase === 'EVENING');
 
@@ -391,7 +406,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
   const koiFeedingTimerRef = useRef<number>(0);
   const lastKoiFeedTimeRef = useRef<number>(0);
   const foodPelletsRef = useRef<{ mesh: THREE.Mesh; posX: number; posZ: number; posY: number; velY: number; targetY: number; life: number }[]>([]);
-  const waterRipplesRef = useRef<{ mesh: THREE.Mesh; posX: number; posZ: number; scale: number; maxScale: number; opacity: number }[]>([]);
+  const waterRipplesRef = useRef<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; scale: number; maxScale: number; opacity: number; active: boolean }[]>([]);
   const bambooLeavesRef = useRef<THREE.Group[]>([]);
   const kitchenSmokeRef = useRef<THREE.Points | null>(null);
 
@@ -1400,6 +1415,48 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     };
   }, []);
 
+  const applyPerformanceProfileToScene = useCallback((profile: PerformanceProfile) => {
+    activeProfileRef.current = profile;
+    const renderer = rendererRef.current;
+    if (renderer) {
+      renderer.shadowMap.enabled = profile.shadowsEnabled;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, profile.renderScaleCap));
+    }
+    const sun = sunLightRef.current;
+    if (sun) {
+      sun.castShadow = profile.shadowsEnabled;
+      if (sun.shadow.mapSize.width !== profile.shadowMapSize) {
+        sun.shadow.mapSize.width = profile.shadowMapSize;
+        sun.shadow.mapSize.height = profile.shadowMapSize;
+        if (sun.shadow.map) {
+          sun.shadow.map.dispose();
+          sun.shadow.map = null;
+        }
+      }
+    }
+    const cam = cameraRef.current;
+    if (cam && cam.far !== profile.farClipDistance) {
+      cam.far = profile.farClipDistance;
+      cam.updateProjectionMatrix();
+    }
+    if (smokeParticlesRef.current) {
+      smokeParticlesRef.current.geometry.setDrawRange(0, Math.max(12, Math.round(70 * profile.particleDensity)));
+    }
+    if (spiritParticlesRef.current) {
+      spiritParticlesRef.current.geometry.setDrawRange(0, Math.max(20, Math.round(100 * profile.particleDensity)));
+    }
+    if (kitchenSmokeRef.current) {
+      kitchenSmokeRef.current.geometry.setDrawRange(0, Math.max(10, Math.round(45 * profile.particleDensity)));
+    }
+    if (mapleEnsembleRef.current) {
+      mapleEnsembleRef.current.setLightweightMode(profile.useLightweightTrees);
+    }
+  }, []);
+
+  useEffect(() => {
+    applyPerformanceProfileToScene(resolvePerformanceProfile(performanceSettings));
+  }, [performanceSettings, applyPerformanceProfileToScene]);
+
   // Update Day / Night Atmosphere
   useEffect(() => {
     if (!sceneRef.current || !sunLightRef.current || !ambientLightRef.current || !hemiLightRef.current) return;
@@ -1449,8 +1506,22 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     const container = mountRef.current;
     if (!container) return;
 
-    // Nạp sẵn giọng đọc Chú Tiểu Tuệ Tâm vào bộ nhớ đệm Web Audio
-    preloadTueTamVoice().catch(() => { });
+    // Trì hoãn nạp giọng đọc Chú Tiểu Tuệ Tâm sau khi cảnh 3D dựng xong để tăng tốc khởi động (FR-010)
+    let tueTamIdleId: number | null = null;
+    let tueTamTimeoutId: ReturnType<typeof setTimeout> | null = null;
+    const idleWin = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof idleWin.requestIdleCallback === 'function') {
+      tueTamIdleId = idleWin.requestIdleCallback(() => {
+        preloadTueTamVoice().catch(() => { });
+      }, { timeout: 3500 });
+    } else {
+      tueTamTimeoutId = setTimeout(() => {
+        preloadTueTamVoice().catch(() => { });
+      }, 2800);
+    }
 
     // Register WebGL command bus on bridge
     const unregisterBridge = zenWorldBridge.registerCommands({
@@ -1479,12 +1550,12 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         cameraPitchRef.current = Math.min(Math.PI / 2.2, cameraPitchRef.current + 0.15);
       },
       setDayNight: (isNight) => setIsNightMode(isNight),
+      setPerformanceProfile: (profile) => {
+        applyPerformanceProfileToScene(profile);
+      },
       setGraphicsQuality: (quality) => {
-        if (rendererRef.current) {
-          const isHigh = quality === 'HIGH';
-          rendererRef.current.shadowMap.enabled = isHigh;
-          rendererRef.current.setPixelRatio(Math.min(window.devicePixelRatio, isHigh ? 1.25 : 1.0));
-        }
+        const tier = normalizeQualityTier(quality, 'SAVER');
+        applyPerformanceProfileToScene(resolvePerformanceProfile(getPresetDefaultSettings(tier)));
       },
       drawFortune: handleXinXam,
       talkToTeaMaster: handleTalkToTeaMaster,
@@ -1514,18 +1585,21 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     scene.fog = new THREE.FogExp2(0xdbeafe, 0.0035);
     sceneRef.current = scene;
 
-    // 2. Camera with Generous FOV for Panoramic Surrounding View
-    const camera = new THREE.PerspectiveCamera(54, width / height, 0.5, 650);
+    // 2. Camera with Generous FOV & Profile Far Clip
+    const initialProfile = resolvePerformanceProfile(useGameStore.getState().performanceSettings);
+    activeProfileRef.current = initialProfile;
+    const camera = new THREE.PerspectiveCamera(54, width / height, 0.5, initialProfile.farClipDistance);
     camera.position.set(0, 2.8, 86.5);
     cameraRef.current = camera;
 
-    // 3. Renderer with optimized shadow maps and pixel ratio limit (1.0 - 1.25)
-    const isHighQuality = graphicsQuality === 'HIGH';
-    const maxPixelRatio = isHighQuality ? 1.25 : 1.0;
-    const renderer = new THREE.WebGLRenderer({ antialias: isHighQuality, powerPreference: 'high-performance' });
+    // 3. Renderer configured cleanly from initial PerformanceProfile
+    const renderer = new THREE.WebGLRenderer({
+      antialias: initialProfile.tier !== 'SAVER',
+      powerPreference: 'high-performance',
+    });
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxPixelRatio));
-    renderer.shadowMap.enabled = isHighQuality;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, initialProfile.renderScaleCap));
+    renderer.shadowMap.enabled = initialProfile.shadowsEnabled;
     renderer.shadowMap.type = THREE.PCFShadowMap; // Bỏ chữ soft (PCFSoftShadowMap -> PCFShadowMap)
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.25;
@@ -1547,8 +1621,8 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
 
     const sunLight = new THREE.DirectionalLight(0xffedd5, 1.95);
     sunLight.position.set(55, 95, 45);
-    sunLight.castShadow = isHighQuality;
-    const shadowMapDim = isHighQuality ? 1024 : 512;
+    sunLight.castShadow = initialProfile.shadowsEnabled;
+    const shadowMapDim = initialProfile.shadowMapSize;
     sunLight.shadow.mapSize.width = shadowMapDim;
     sunLight.shadow.mapSize.height = shadowMapDim;
     sunLight.shadow.camera.near = 10;
@@ -1672,7 +1746,10 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     scene.add(monasteryPerimeterWalls);
 
     // [PERIMETER MAPLE TREES - 26 CÂY PHONG CỔ THỤ VEN TƯỜNG BAO & CỔNG]
-    const mapleEnsemble = createMapleTreeEnsemble();
+    const mapleEnsemble = createMapleTreeEnsemble({
+      lightweight: initialProfile.useLightweightTrees,
+    });
+    mapleEnsembleRef.current = mapleEnsemble;
     scene.add(mapleEnsemble.group);
 
     // [ZONE 2: SÂN CHÙA & ĐẠI LƯ HƯƠNG]
@@ -2228,6 +2305,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     );
     spiritParticlesRef.current = spiritPoints;
     scene.add(spiritPoints);
+    applyPerformanceProfileToScene(initialProfile);
 
     // Pre-allocated Raycaster and Vectors for Mouse/Touch (Zero-Allocation on Pointer Events)
     const raycaster = new THREE.Raycaster();
@@ -2525,17 +2603,84 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       item.active = true;
     };
 
+    // Pre-allocate Zero-Allocation Water Ripple Pool (12 reusable meshes in pondGroupRef)
+    const waterRippleGeo = new THREE.RingGeometry(0.12, 0.18, 20);
+    waterRippleGeo.rotateX(-Math.PI / 2);
+    const waterRipplePool: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; scale: number; maxScale: number; opacity: number; active: boolean }[] = [];
+    if (pondGroupRef.current) {
+      for (let wri = 0; wri < 12; wri++) {
+        const wMat = new THREE.MeshBasicMaterial({
+          color: 0x5eead4,
+          transparent: true,
+          opacity: 0.75,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        const wMesh = new THREE.Mesh(waterRippleGeo, wMat);
+        wMesh.visible = false;
+        pondGroupRef.current.add(wMesh);
+        waterRipplePool.push({
+          mesh: wMesh,
+          mat: wMat,
+          scale: 1.0,
+          maxScale: 3.6,
+          opacity: 0,
+          active: false,
+        });
+      }
+    }
+    waterRipplesRef.current = waterRipplePool;
+    let nextRippleIdx = 0;
+    const spawnPooledWaterRipple = (px: number, pz: number) => {
+      const pool = waterRipplesRef.current;
+      if (pool.length === 0) return;
+      const item = pool[nextRippleIdx];
+      nextRippleIdx = (nextRippleIdx + 1) % pool.length;
+      item.mesh.position.set(px, 0.552, pz);
+      item.scale = 1.0;
+      item.maxScale = 3.2 + Math.random() * 1.2;
+      item.opacity = 0.75;
+      item.mesh.scale.set(1, 1, 1);
+      item.mat.opacity = 0.75;
+      item.mesh.visible = true;
+      item.active = true;
+    };
+
     let stepCount = 0;
     const clock = new THREE.Clock();
+    let lastRenderNowMs = typeof performance !== 'undefined' ? performance.now() : 0;
+    const frameHealthMonitor = createFrameHealthMonitor(lastRenderNowMs);
+    let accumLaborDelta = 0;
+    let accumGuanyinDelta = 0;
+    let accumShrineNpcDelta = 0;
 
-    const animate = () => {
+    const animate = (rafNowMs?: number) => {
+      const nowMs = typeof rafNowMs === 'number' ? rafNowMs : (typeof performance !== 'undefined' ? performance.now() : 0);
+      const profile = activeProfileRef.current;
+      const elapsedFrameMs = nowMs - lastRenderNowMs;
+      if (!shouldExecutePacedTick(elapsedFrameMs, profile.targetFps)) {
+        animFrameRef.current = requestAnimationFrame(animate);
+        return;
+      }
+      lastRenderNowMs = nowMs;
       stepCount++;
-      const delta = Math.min(clock.getDelta(), 0.05);
+      const delta = clampFrameDeltaSec(clock.getDelta());
 
-      // Floating spirit particles hover (throttled to every 2 frames for GPU efficiency)
+      const health = frameHealthMonitor.recordFrame(
+        elapsedFrameMs,
+        nowMs,
+        profile.tier,
+        useGameStore.getState().performanceSettings.autoScale
+      );
+      if (health.downgraded && health.nextTier) {
+        useGameStore.getState().applyAutoScaleDowngrade(health.nextTier);
+      }
+
+      // Floating spirit particles hover (throttled + scaled by particleDensity)
       if (spiritParticlesRef.current && stepCount % 2 === 0) {
+        const sCount = Math.max(20, Math.round(100 * profile.particleDensity));
         const sArr = spiritParticlesRef.current.geometry.attributes.position.array as Float32Array;
-        for (let i = 0; i < 100; i++) {
+        for (let i = 0; i < sCount; i++) {
           sArr[i * 3 + 1] += Math.sin(stepCount * 0.03 + i) * 0.030;
           sArr[i * 3] += Math.cos(stepCount * 0.02 + i) * 0.024;
         }
@@ -3386,7 +3531,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       }
 
       // ══════════════════════════════════════════════════════════════════
-      // HOẠT ẢNH GÕ CHUÔNG NPC CHÚ TIỂU TUỆ TĨNH & ĐẠI HỒNG CHUNG
+      // HOẠT ẢNH GÕ CHUÔNG NPC CHÚ TIỂU TUỆ TĨNH & ĐẠI HỒNG CHUNG (Distance LOD)
       // Chu kỳ 720 frames (~12s) thiền định, lấy đà, vung chày gõ mạnh, chuông ngân & chắp tay xá Phật
       // ══════════════════════════════════════════════════════════════════
       if (isAutoBellActiveRef.current || bellRingingTimerRef.current > 0) {
@@ -3394,168 +3539,190 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         if (bellRingingTimerRef.current > 0) bellRingingTimerRef.current--;
       }
 
-      const cycleFrame = bellAnimFrameRef.current % 720;
-      const monk = bellNpcMonkRef.current;
-      const chay = chayGoRef.current;
-      const bell = bellMeshRef.current;
-      const ripples = soundRipplesGroupRef.current;
-      const flash = impactFlashRef.current;
+      const bellDx = playerPosRef.current.x - (-26);
+      const bellDz = playerPosRef.current.z - (-20);
+      const bellLod = evaluateDistanceLod(
+        bellDx * bellDx + bellDz * bellDz,
+        30,
+        62,
+        105,
+        profile.detailDistanceScale,
+        profile.npcUpdateStrideScale
+      );
+      if (bellLod.active && shouldUpdateStep(stepCount, bellLod.stride, 0)) {
+        const cycleFrame = bellAnimFrameRef.current % 720;
+        const monk = bellNpcMonkRef.current;
+        const chay = chayGoRef.current;
+        const bell = bellMeshRef.current;
+        const ripples = soundRipplesGroupRef.current;
+        const flash = impactFlashRef.current;
 
-      const BASE_TORSO_Y = 0.46; // Độ cao thân trên chuẩn - không bao giờ để NPC bị chìm dưới sàn!
+        const BASE_TORSO_Y = 0.46; // Độ cao thân trên chuẩn - không bao giờ để NPC bị chìm dưới sàn!
 
-      if (cycleFrame < 480) {
-        // GIAI ĐOẠN 0: NGHỈ THIỀN ĐỊNH & LẮNG NGHE CHUÔNG NGÂN (0s - 8s)
-        if (bell) bell.rotation.z = 0;
-        if (chay) chay.rotation.z = Math.sin(stepCount * 0.03) * 0.018;
-        if (ripples) ripples.visible = false;
-        if (flash) (flash.material as THREE.MeshBasicMaterial).opacity = 0;
+        if (cycleFrame < 480) {
+          // GIAI ĐOẠN 0: NGHỈ THIỀN ĐỊNH & LẮNG NGHE CHUÔNG NGÂN (0s - 8s)
+          if (bell) bell.rotation.z = 0;
+          if (chay) chay.rotation.z = Math.sin(stepCount * 0.03) * 0.018;
+          if (ripples) ripples.visible = false;
+          if (flash) (flash.material as THREE.MeshBasicMaterial).opacity = 0;
 
-        if (monk) {
-          // Thở nhẹ nhàng chánh niệm trên độ cao sàn chuẩn
-          monk.torso.position.y = BASE_TORSO_Y + Math.sin(stepCount * 0.04) * 0.012;
-          monk.head.rotation.y = Math.sin(stepCount * 0.02) * 0.08;
-          monk.head.rotation.x = -0.05;
-          monk.torso.rotation.x = 0;
-          monk.torso.rotation.z = 0;
-          // Hai tay đặt tự nhiên trên thân chày gỗ
-          monk.armR.rotation.x = -0.75;
-          monk.armR.rotation.y = -0.15;
-          monk.armR.rotation.z = -0.12;
-          monk.armL.rotation.x = -0.70;
-          monk.armL.rotation.y = 0.20;
-          monk.armL.rotation.z = 0.12;
-        }
-      } else if (cycleFrame < 560) {
-        // GIAI ĐOẠN 1: LẤY ĐÀ - KÉO LÙI CHÀY GỖ (8s - 9.3s)
-        const t = (cycleFrame - 480) / 80; // 0 to 1
-        const easeT = Math.sin(t * Math.PI * 0.5);
-
-        // Chú Tiểu ngả người ra sau kéo lùi chày gỗ
-        if (monk) {
-          monk.torso.position.y = BASE_TORSO_Y - 0.02 * easeT;
-          monk.torso.rotation.x = -0.32 * easeT;
-          monk.head.rotation.x = -0.18 * easeT;
-          monk.armR.rotation.x = -0.75 + 0.42 * easeT;
-          monk.armR.rotation.z = -0.12 - 0.18 * easeT;
-          monk.armL.rotation.x = -0.70 + 0.42 * easeT;
-          monk.armL.rotation.z = 0.12 + 0.18 * easeT;
-        }
-        if (chay) {
-          chay.rotation.z = 0.24 * easeT;
-        }
-        if (ripples) ripples.visible = false;
-        if (flash) (flash.material as THREE.MeshBasicMaterial).opacity = 0;
-      } else if (cycleFrame < 595) {
-        // GIAI ĐOẠN 2: DỒN LỰC VUNG CHÀY GÕ MẠNH VÀO NÚM CHUÔNG (9.3s - 9.9s)
-        const t = (cycleFrame - 560) / 35; // 0 to 1
-        const accelT = t * t; // Gia tốc mạnh mẽ khi vung
-
-        // Chú Tiểu rướn toàn thân về phía trước, hai tay đẩy chày gỗ hết tầm với
-        if (monk) {
-          monk.torso.position.y = BASE_TORSO_Y + 0.02 * Math.sin(t * Math.PI);
-          monk.torso.rotation.x = -0.32 + 0.72 * accelT; // Từ ngả sau (-0.32) vươn mạnh tới (+0.40)
-          monk.head.rotation.x = -0.18 + 0.38 * accelT;
-          monk.armR.rotation.x = -0.33 - 0.85 * accelT; // Đẩy thẳng tay tới -1.18
-          monk.armR.rotation.z = -0.30 + 0.25 * accelT;
-          monk.armL.rotation.x = -0.28 - 0.85 * accelT;
-          monk.armL.rotation.z = 0.30 - 0.25 * accelT;
-        }
-        if (chay) {
-          chay.rotation.z = 0.24 - 0.46 * accelT; // Vung từ +0.24 tới va chạm tại -0.22 rad
-        }
-      } else if (cycleFrame < 680) {
-        // GIAI ĐOẠN 3: VA CHẠM, CHUÔNG NGÂN VANG, SÓNG ÂM KIM QUANG & CHẮP TAY XÁ PHẬT (9.9s - 11.3s)
-        const t = (cycleFrame - 595) / 85; // 0 to 1
-
-        // Khoảnh khắc va chạm tại frame 595: phát âm thanh chuông nếu người chơi ở gần
-        if (cycleFrame === 595) {
-          const distToBell = Math.hypot(playerPosRef.current.x - (-26), playerPosRef.current.z - (-20));
-          if (distToBell < 55) {
-            soundEngine.playDistantEchoBell(1, Math.max(0.3, 0.95 - distToBell / 60));
+          if (monk) {
+            // Thở nhẹ nhàng chánh niệm trên độ cao sàn chuẩn
+            monk.torso.position.y = BASE_TORSO_Y + Math.sin(stepCount * 0.04) * 0.012;
+            monk.head.rotation.y = Math.sin(stepCount * 0.02) * 0.08;
+            monk.head.rotation.x = -0.05;
+            monk.torso.rotation.x = 0;
+            monk.torso.rotation.z = 0;
+            // Hai tay đặt tự nhiên trên thân chày gỗ
+            monk.armR.rotation.x = -0.75;
+            monk.armR.rotation.y = -0.15;
+            monk.armR.rotation.z = -0.12;
+            monk.armL.rotation.x = -0.70;
+            monk.armL.rotation.y = 0.20;
+            monk.armL.rotation.z = 0.12;
           }
-        }
+        } else if (cycleFrame < 560) {
+          // GIAI ĐOẠN 1: LẤY ĐÀ - KÉO LÙI CHÀY GỖ (8s - 9.3s)
+          const t = (cycleFrame - 480) / 80; // 0 to 1
+          const easeT = Math.sin(t * Math.PI * 0.5);
 
-        // Tia lửa tóe sáng (Impact flash) trong 12 frame đầu sau va chạm
-        if (flash) {
-          const fT = Math.max(0, 1 - (cycleFrame - 595) / 14);
-          (flash.material as THREE.MeshBasicMaterial).opacity = fT * 0.95;
-          flash.scale.set(1 + (1 - fT) * 2.5, 1 + (1 - fT) * 2.5, 1 + (1 - fT) * 2.5);
-        }
-
-        // Chày gỗ nảy lại dao động điều hòa giảm dần
-        if (chay) {
-          chay.rotation.z = -0.22 + Math.sin(t * 18.0) * 0.10 * (1 - t);
-        }
-
-        // Đại Hồng Chung rung chấn thanh thoát
-        if (bell) {
-          bell.rotation.z = Math.sin(t * 32.0) * 0.07 * (1 - t);
-        }
-
-        // Sóng âm kim quang lan tỏa (Zero-Allocation indexed loop)
-        if (ripples) {
-          ripples.visible = true;
-          const rChildren = ripples.children;
-          for (let rIdx = 0; rIdx < rChildren.length; rIdx++) {
-            const ring = rChildren[rIdx] as THREE.Mesh;
-            const rT = ((cycleFrame - 595 + rIdx * 12) % 45) / 45;
-            ring.scale.set(1 + rT * 5.2, 1 + rT * 5.2, 1 + rT * 5.2);
-            const mat = ring.material as THREE.MeshBasicMaterial;
-            if (mat) mat.opacity = Math.max(0, (1 - rT) * 0.85);
+          // Chú Tiểu ngả người ra sau kéo lùi chày gỗ
+          if (monk) {
+            monk.torso.position.y = BASE_TORSO_Y - 0.02 * easeT;
+            monk.torso.rotation.x = -0.32 * easeT;
+            monk.head.rotation.x = -0.18 * easeT;
+            monk.armR.rotation.x = -0.75 + 0.42 * easeT;
+            monk.armR.rotation.z = -0.12 - 0.18 * easeT;
+            monk.armL.rotation.x = -0.70 + 0.42 * easeT;
+            monk.armL.rotation.z = 0.12 + 0.18 * easeT;
           }
-        }
+          if (chay) {
+            chay.rotation.z = 0.24 * easeT;
+          }
+          if (ripples) ripples.visible = false;
+          if (flash) (flash.material as THREE.MeshBasicMaterial).opacity = 0;
+        } else if (cycleFrame < 595) {
+          // GIAI ĐOẠN 2: DỒN LỰC VUNG CHÀY GÕ MẠNH VÀO NÚM CHUÔNG (9.3s - 9.9s)
+          const t = (cycleFrame - 560) / 35; // 0 to 1
+          const accelT = t * t; // Gia tốc mạnh mẽ khi vung
 
-        // Chú Tiểu thu tay về trước ngực, chắp hai tay lại thành ấn Hiệp Chưởng (Anjali) và cúi đầu xá Phật
-        if (monk) {
-          const bowProgress = Math.min(1.0, t * 2.2);
-          monk.torso.position.y = BASE_TORSO_Y;
-          monk.torso.rotation.x = 0.40 * (1 - bowProgress) + 0.24 * bowProgress;
-          monk.head.rotation.x = 0.20 * (1 - bowProgress) + 0.32 * bowProgress;
-          // Hai bàn tay chập lại chính giữa ngực
-          monk.armR.rotation.x = -1.18 * (1 - bowProgress) - 0.68 * bowProgress;
-          monk.armR.rotation.z = -0.05 * (1 - bowProgress) - 0.60 * bowProgress;
-          monk.armR.rotation.y = -0.25 * bowProgress;
-          monk.armL.rotation.x = -1.13 * (1 - bowProgress) - 0.68 * bowProgress;
-          monk.armL.rotation.z = 0.05 * (1 - bowProgress) + 0.60 * bowProgress;
-          monk.armL.rotation.y = 0.25 * bowProgress;
-        }
-      } else {
-        // GIAI ĐOẠN 4: HỒI PHỤC TƯ THẾ CHUẨN BỊ CHO HỒI CHUÔNG TIẾP THEO (11.3s - 12s)
-        const t = (cycleFrame - 680) / 40; // 0 to 1
-        if (chay) chay.rotation.z = Math.sin(stepCount * 0.03) * 0.018;
-        if (bell) bell.rotation.z = 0;
-        if (ripples) ripples.visible = false;
-        if (flash) (flash.material as THREE.MeshBasicMaterial).opacity = 0;
+          // Chú Tiểu rướn toàn thân về phía trước, hai tay đẩy chày gỗ hết tầm với
+          if (monk) {
+            monk.torso.position.y = BASE_TORSO_Y + 0.02 * Math.sin(t * Math.PI);
+            monk.torso.rotation.x = -0.32 + 0.72 * accelT; // Từ ngả sau (-0.32) vươn mạnh tới (+0.40)
+            monk.head.rotation.x = -0.18 + 0.38 * accelT;
+            monk.armR.rotation.x = -0.33 - 0.85 * accelT; // Đẩy thẳng tay tới -1.18
+            monk.armR.rotation.z = -0.30 + 0.25 * accelT;
+            monk.armL.rotation.x = -0.28 - 0.85 * accelT;
+            monk.armL.rotation.z = 0.30 - 0.25 * accelT;
+          }
+          if (chay) {
+            chay.rotation.z = 0.24 - 0.46 * accelT; // Vung từ +0.24 tới va chạm tại -0.22 rad
+          }
+        } else if (cycleFrame < 680) {
+          // GIAI ĐOẠN 3: VA CHẠM, CHUÔNG NGÂN VANG, SÓNG ÂM KIM QUANG & CHẮP TAY XÁ PHẬT (9.9s - 11.3s)
+          const t = (cycleFrame - 595) / 85; // 0 to 1
 
-        if (monk) {
-          // Trở lại tư thế giữ chày gỗ vững vàng
-          monk.torso.position.y = BASE_TORSO_Y;
-          monk.torso.rotation.x = 0.24 * (1 - t);
-          monk.head.rotation.x = 0.32 * (1 - t) - 0.05 * t;
-          monk.armR.rotation.x = -0.68 * (1 - t) - 0.75 * t;
-          monk.armR.rotation.z = -0.60 * (1 - t) - 0.12 * t;
-          monk.armR.rotation.y = -0.25 * (1 - t) - 0.15 * t;
-          monk.armL.rotation.x = -0.68 * (1 - t) - 0.70 * t;
-          monk.armL.rotation.z = 0.60 * (1 - t) + 0.12 * t;
-          monk.armL.rotation.y = 0.25 * (1 - t) + 0.20 * t;
+          // Khoảnh khắc va chạm tại frame 595: phát âm thanh chuông nếu người chơi ở gần
+          if (cycleFrame === 595) {
+            const distToBell = Math.hypot(playerPosRef.current.x - (-26), playerPosRef.current.z - (-20));
+            if (distToBell < 55) {
+              soundEngine.playDistantEchoBell(1, Math.max(0.3, 0.95 - distToBell / 60));
+            }
+          }
+
+          // Tia lửa tóe sáng (Impact flash) trong 12 frame đầu sau va chạm
+          if (flash) {
+            const fT = Math.max(0, 1 - (cycleFrame - 595) / 14);
+            (flash.material as THREE.MeshBasicMaterial).opacity = fT * 0.95;
+            flash.scale.set(1 + (1 - fT) * 2.5, 1 + (1 - fT) * 2.5, 1 + (1 - fT) * 2.5);
+          }
+
+          // Chày gỗ nảy lại dao động điều hòa giảm dần
+          if (chay) {
+            chay.rotation.z = -0.22 + Math.sin(t * 18.0) * 0.10 * (1 - t);
+          }
+
+          // Đại Hồng Chung rung chấn thanh thoát
+          if (bell) {
+            bell.rotation.z = Math.sin(t * 32.0) * 0.07 * (1 - t);
+          }
+
+          // Sóng âm kim quang lan tỏa (Zero-Allocation indexed loop)
+          if (ripples) {
+            ripples.visible = true;
+            const rChildren = ripples.children;
+            for (let rIdx = 0; rIdx < rChildren.length; rIdx++) {
+              const ring = rChildren[rIdx] as THREE.Mesh;
+              const rT = ((cycleFrame - 595 + rIdx * 12) % 45) / 45;
+              ring.scale.set(1 + rT * 5.2, 1 + rT * 5.2, 1 + rT * 5.2);
+              const mat = ring.material as THREE.MeshBasicMaterial;
+              if (mat) mat.opacity = Math.max(0, (1 - rT) * 0.85);
+            }
+          }
+
+          // Chú Tiểu thu tay về trước ngực, chắp hai tay lại thành ấn Hiệp Chưởng (Anjali) và cúi đầu xá Phật
+          if (monk) {
+            const bowProgress = Math.min(1.0, t * 2.2);
+            monk.torso.position.y = BASE_TORSO_Y;
+            monk.torso.rotation.x = 0.40 * (1 - bowProgress) + 0.24 * bowProgress;
+            monk.head.rotation.x = 0.20 * (1 - bowProgress) + 0.32 * bowProgress;
+            // Hai bàn tay chập lại chính giữa ngực
+            monk.armR.rotation.x = -1.18 * (1 - bowProgress) - 0.68 * bowProgress;
+            monk.armR.rotation.z = -0.05 * (1 - bowProgress) - 0.60 * bowProgress;
+            monk.armR.rotation.y = -0.25 * bowProgress;
+            monk.armL.rotation.x = -1.13 * (1 - bowProgress) - 0.68 * bowProgress;
+            monk.armL.rotation.z = 0.05 * (1 - bowProgress) + 0.60 * bowProgress;
+            monk.armL.rotation.y = 0.25 * bowProgress;
+          }
+        } else {
+          // GIAI ĐOẠN 4: HỒI PHỤC TƯ THẾ CHUẨN BỊ CHO HỒI CHUÔNG TIẾP THEO (11.3s - 12s)
+          const t = (cycleFrame - 680) / 40; // 0 to 1
+          if (chay) chay.rotation.z = Math.sin(stepCount * 0.03) * 0.018;
+          if (bell) bell.rotation.z = 0;
+          if (ripples) ripples.visible = false;
+          if (flash) (flash.material as THREE.MeshBasicMaterial).opacity = 0;
+
+          if (monk) {
+            // Trở lại tư thế giữ chày gỗ vững vàng
+            monk.torso.position.y = BASE_TORSO_Y;
+            monk.torso.rotation.x = 0.24 * (1 - t);
+            monk.head.rotation.x = 0.32 * (1 - t) - 0.05 * t;
+            monk.armR.rotation.x = -0.68 * (1 - t) - 0.75 * t;
+            monk.armR.rotation.z = -0.60 * (1 - t) - 0.12 * t;
+            monk.armR.rotation.y = -0.25 * (1 - t) - 0.15 * t;
+            monk.armL.rotation.x = -0.68 * (1 - t) - 0.70 * t;
+            monk.armL.rotation.z = 0.60 * (1 - t) + 0.12 * t;
+            monk.armL.rotation.y = 0.25 * (1 - t) + 0.20 * t;
+          }
         }
       }
 
       // ══════════════════════════════════════════════════════════════════
       // HOẠT ẢNH SƯ PHỤ TRỤ TRÌ (ÁO CÀ SA ĐỎ, RÂU BẠC DÀI) & KHÓI TRẦM CHÁNH ĐIỆN
       // ══════════════════════════════════════════════════════════════════
+      const abbotDx = playerPosRef.current.x - 2.4;
+      const abbotDz = playerPosRef.current.z - (-18.8);
+      const abbotDistSq = abbotDx * abbotDx + abbotDz * abbotDz;
+      const abbotLod = evaluateDistanceLod(
+        abbotDistSq,
+        28,
+        58,
+        98,
+        profile.detailDistanceScale,
+        profile.npcUpdateStrideScale
+      );
       const abbot = abbotNpcRef.current;
-      if (abbot) {
+      if (abbot && abbotLod.active && shouldUpdateStep(stepCount, abbotLod.stride, 1)) {
         // Nhịp thở chánh niệm tĩnh lặng
         abbot.torso.position.y = 0.68 + Math.sin(stepCount * 0.03) * 0.008;
         // Hào quang trí tuệ tỏa sáng nhấp nháy êm dịu
         abbot.halo.rotation.z += 0.004;
 
         // Tương tác động: Khi người chơi lại gần Chánh Điện (< 7.5m), Sư Phụ xoay mặt từ bi nhìn người chơi & chúc phúc
-        const distToAbbot = Math.hypot(playerPosRef.current.x - 2.4, playerPosRef.current.z - (-18.8));
         const matH = abbot.halo.material as THREE.MeshBasicMaterial;
 
-        if (distToAbbot < 7.5) {
+        if (abbotDistSq < 7.5 * 7.5) {
           const dxA = playerPosRef.current.x - 2.4;
           const dzA = playerPosRef.current.z - (-18.8);
           const targetAngA = Math.atan2(dxA, dzA);
@@ -3577,30 +3744,42 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         }
       }
 
-      // Khói trầm hương bốc lên nghi ngút từ Đại Đỉnh Hương Đồng (Zero-Allocation loop)
+      // Khói trầm hương bốc lên nghi ngút từ Đại Đỉnh Hương Đồng (Distance LOD + Zero-Allocation loop)
       const smokeList = incenseSmokeParticlesRef.current;
-      for (let sIdx = 0; sIdx < smokeList.length; sIdx++) {
-        const smoke = smokeList[sIdx];
-        smoke.position.y += 0.022;
-        smoke.position.x += Math.sin(stepCount * 0.03 + sIdx * 1.2) * 0.006;
-        smoke.position.z += Math.cos(stepCount * 0.025 + sIdx * 1.5) * 0.006;
-        const progress = Math.max(0, Math.min(1, (smoke.position.y - 1.6) / 3.8));
-        smoke.scale.set(1 + progress * 2.8, 1 + progress * 2.8, 1 + progress * 2.8);
-        const matS = smoke.material as THREE.MeshBasicMaterial;
-        if (matS) matS.opacity = Math.max(0, (1 - progress) * 0.38);
-        if (smoke.position.y > 5.4) {
-          smoke.position.y = 1.6;
-          smoke.position.x = (Math.random() - 0.5) * 0.25;
-          smoke.position.z = (Math.random() - 0.5) * 0.25;
+      if (abbotLod.active && shouldUpdateStep(stepCount, abbotLod.stride, 2)) {
+        for (let sIdx = 0; sIdx < smokeList.length; sIdx++) {
+          const smoke = smokeList[sIdx];
+          smoke.position.y += 0.022 * abbotLod.stride;
+          smoke.position.x += Math.sin(stepCount * 0.03 + sIdx * 1.2) * 0.006;
+          smoke.position.z += Math.cos(stepCount * 0.025 + sIdx * 1.5) * 0.006;
+          const progress = Math.max(0, Math.min(1, (smoke.position.y - 1.6) / 3.8));
+          smoke.scale.set(1 + progress * 2.8, 1 + progress * 2.8, 1 + progress * 2.8);
+          const matS = smoke.material as THREE.MeshBasicMaterial;
+          if (matS) matS.opacity = Math.max(0, (1 - progress) * 0.38);
+          if (smoke.position.y > 5.4) {
+            smoke.position.y = 1.6;
+            smoke.position.x = (Math.random() - 0.5) * 0.25;
+            smoke.position.z = (Math.random() - 0.5) * 0.25;
+          }
         }
       }
 
       // ══════════════════════════════════════════════════════════════════
-      // HOẠT ẢNH THIỀN TRÀ QUÁN (CHÚ TIỂU PHA TRÀ & THỊ GIẢ PHỤC VỤ TRÀ)
+      // HOẠT ẢNH THIỀN TRÀ QUÁN (Distance LOD)
       // ══════════════════════════════════════════════════════════════════
+      const teaDx = playerPosRef.current.x - (-24);
+      const teaDz = playerPosRef.current.z - 6;
+      const teaLod = evaluateDistanceLod(
+        teaDx * teaDx + teaDz * teaDz,
+        28,
+        58,
+        96,
+        profile.detailDistanceScale,
+        profile.npcUpdateStrideScale
+      );
       const teaMaster = teaMasterNpcRef.current;
-      if (teaMaster) {
-        teaMasterRitualFrameRef.current = (teaMasterRitualFrameRef.current + 1) % 1080;
+      if (teaMaster && teaLod.active && shouldUpdateStep(stepCount, teaLod.stride, 2)) {
+        teaMasterRitualFrameRef.current = (teaMasterRitualFrameRef.current + teaLod.stride) % 1080;
         const rf = teaMasterRitualFrameRef.current;
 
         // Nhịp thở chánh niệm tĩnh lặng
@@ -3710,7 +3889,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       // CHÚ TIỂU PHỤC VỤ TRÀ (TIỂU TRÀ): TUẦN TRA, ĐI LẠI BƯNG KHAY & DÂNG TRÀ
       // ──────────────────────────────────────────────────────────────────
       const teaServer = teaServerNpcRef.current;
-      if (teaServer) {
+      if (teaServer && teaLod.active && shouldUpdateStep(stepCount, teaLod.stride, 3)) {
         const patrol = teaServerPatrolRef.current;
         const targetWp = TEA_SERVER_WAYPOINTS[patrol.currentWp];
 
@@ -3801,62 +3980,74 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       // ──────────────────────────────────────────────────────────────────
       const sweeper = sweeperNpcRef.current;
       if (sweeper) {
-        const sw = sweeperStateRef.current;
-        const targetWp = SWEEPER_WAYPOINTS[sw.currentWp];
-        const curX = sweeper.group.position.x;
-        const curZ = sweeper.group.position.z;
-        const dx = targetWp.x - curX;
-        const dz = targetWp.z - curZ;
-        const dist = Math.hypot(dx, dz);
+        const swDx = playerPosRef.current.x - sweeper.group.position.x;
+        const swDz = playerPosRef.current.z - sweeper.group.position.z;
+        const swLod = evaluateDistanceLod(
+          swDx * swDx + swDz * swDz,
+          28,
+          56,
+          96,
+          profile.detailDistanceScale,
+          profile.npcUpdateStrideScale
+        );
+        if (swLod.active && shouldUpdateStep(stepCount, swLod.stride, 1)) {
+          const sw = sweeperStateRef.current;
+          const targetWp = SWEEPER_WAYPOINTS[sw.currentWp];
+          const curX = sweeper.group.position.x;
+          const curZ = sweeper.group.position.z;
+          const dx = targetWp.x - curX;
+          const dz = targetWp.z - curZ;
+          const dist = Math.hypot(dx, dz);
 
-        if (sw.waitTimer > 0) {
-          // Nghỉ tay quét lá, lau trán hoặc ngắm cảnh sân chùa
-          sw.waitTimer--;
-          sweeper.legL.rotation.x *= 0.82;
-          sweeper.legR.rotation.x *= 0.82;
+          if (sw.waitTimer > 0) {
+            // Nghỉ tay quét lá, lau trán hoặc ngắm cảnh sân chùa
+            sw.waitTimer--;
+            sweeper.legL.rotation.x *= 0.82;
+            sweeper.legR.rotation.x *= 0.82;
 
-          sweeper.torso.position.y = 0.52 + Math.sin(stepCount * 0.03) * 0.005;
-          sweeper.torso.rotation.x = 0.06;
-          // Tay phải chống nhẹ cán chổi, tay trái đưa lên lau trán
-          const p = 1 - (sw.waitTimer / (targetWp.wait || 1));
-          const wipe = Math.sin(p * Math.PI);
-          sweeper.armL.rotation.x = -0.65 - wipe * 0.85;
-          sweeper.armL.rotation.y = 0.45 + wipe * 0.30;
-          sweeper.head.rotation.y = Math.sin(stepCount * 0.02) * 0.20;
-          sweeper.head.rotation.x = -0.05 + wipe * 0.10;
-        } else if (dist < 0.15) {
-          if (targetWp.wait > 0) {
-            sw.waitTimer = targetWp.wait;
+            sweeper.torso.position.y = 0.52 + Math.sin(stepCount * 0.03) * 0.005;
+            sweeper.torso.rotation.x = 0.06;
+            // Tay phải chống nhẹ cán chổi, tay trái đưa lên lau trán
+            const p = 1 - (sw.waitTimer / (targetWp.wait || 1));
+            const wipe = Math.sin(p * Math.PI);
+            sweeper.armL.rotation.x = -0.65 - wipe * 0.85;
+            sweeper.armL.rotation.y = 0.45 + wipe * 0.30;
+            sweeper.head.rotation.y = Math.sin(stepCount * 0.02) * 0.20;
+            sweeper.head.rotation.x = -0.05 + wipe * 0.10;
+          } else if (dist < 0.15) {
+            if (targetWp.wait > 0) {
+              sw.waitTimer = targetWp.wait;
+            }
+            sw.currentWp = (sw.currentWp + 1) % SWEEPER_WAYPOINTS.length;
+          } else {
+            // Vừa bước đi vừa quét lá
+            sw.walkCycle += 0.09;
+            sw.sweepAngle += 0.12;
+            const moveSpeed = 0.015;
+
+            const moveAngle = Math.atan2(dx, dz);
+            let diff = moveAngle - sweeper.group.rotation.y;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            sweeper.group.rotation.y += diff * 0.08;
+
+            sweeper.group.position.x += (dx / dist) * moveSpeed;
+            sweeper.group.position.z += (dz / dist) * moveSpeed;
+
+            // Bước chân
+            sweeper.legL.rotation.x = Math.sin(sw.walkCycle) * 0.38;
+            sweeper.legR.rotation.x = -Math.sin(sw.walkCycle) * 0.38;
+
+            sweeper.torso.position.y = 0.52 + Math.abs(Math.sin(sw.walkCycle * 2)) * 0.018;
+
+            // Động tác quét chổi tre qua lại uyển chuyển
+            const sweepSin = Math.sin(sw.sweepAngle);
+            sweeper.armR.rotation.y = -0.25 + sweepSin * 0.35;
+            sweeper.armL.rotation.y = 0.45 + sweepSin * 0.35;
+            sweeper.broom.rotation.y = sweepSin * 0.40;
+            sweeper.torso.rotation.y = sweepSin * 0.12;
+            sweeper.head.rotation.y = sweepSin * 0.10;
           }
-          sw.currentWp = (sw.currentWp + 1) % SWEEPER_WAYPOINTS.length;
-        } else {
-          // Vừa bước đi vừa quét lá
-          sw.walkCycle += 0.09;
-          sw.sweepAngle += 0.12;
-          const moveSpeed = 0.015;
-
-          const moveAngle = Math.atan2(dx, dz);
-          let diff = moveAngle - sweeper.group.rotation.y;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
-          sweeper.group.rotation.y += diff * 0.08;
-
-          sweeper.group.position.x += (dx / dist) * moveSpeed;
-          sweeper.group.position.z += (dz / dist) * moveSpeed;
-
-          // Bước chân
-          sweeper.legL.rotation.x = Math.sin(sw.walkCycle) * 0.38;
-          sweeper.legR.rotation.x = -Math.sin(sw.walkCycle) * 0.38;
-
-          sweeper.torso.position.y = 0.52 + Math.abs(Math.sin(sw.walkCycle * 2)) * 0.018;
-
-          // Động tác quét chổi tre qua lại uyển chuyển
-          const sweepSin = Math.sin(sw.sweepAngle);
-          sweeper.armR.rotation.y = -0.25 + sweepSin * 0.35;
-          sweeper.armL.rotation.y = 0.45 + sweepSin * 0.35;
-          sweeper.broom.rotation.y = sweepSin * 0.40;
-          sweeper.torso.rotation.y = sweepSin * 0.12;
-          sweeper.head.rotation.y = sweepSin * 0.10;
         }
       }
 
@@ -3865,46 +4056,71 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       // ──────────────────────────────────────────────────────────────────
       const walkingMonk = walkingMonkNpcRef.current;
       if (walkingMonk) {
-        const wm = walkingMonkStateRef.current;
-        wm.walkCycle += 0.06; // Kinh hành bước chân rất chậm và chánh niệm
-        const moveSpeed = 0.014;
+        const wmDx = playerPosRef.current.x - walkingMonk.group.position.x;
+        const wmDz = playerPosRef.current.z - walkingMonk.group.position.z;
+        const wmLod = evaluateDistanceLod(
+          wmDx * wmDx + wmDz * wmDz,
+          28,
+          56,
+          96,
+          profile.detailDistanceScale,
+          profile.npcUpdateStrideScale
+        );
+        if (wmLod.active && shouldUpdateStep(stepCount, wmLod.stride, 2)) {
+          const wm = walkingMonkStateRef.current;
+          wm.walkCycle += 0.06; // Kinh hành bước chân rất chậm và chánh niệm
+          const moveSpeed = 0.014;
 
-        // Di chuyển qua lại dọc hành lang gỗ (Z từ -11.5 đến +11.5)
-        walkingMonk.group.position.z += wm.direction * moveSpeed;
+          // Di chuyển qua lại dọc hành lang gỗ (Z từ -11.5 đến +11.5)
+          walkingMonk.group.position.z += wm.direction * moveSpeed;
 
-        if (walkingMonk.group.position.z > 11.5) {
-          wm.direction = -1;
-        } else if (walkingMonk.group.position.z < -11.5) {
-          wm.direction = 1;
+          if (walkingMonk.group.position.z > 11.5) {
+            wm.direction = -1;
+          } else if (walkingMonk.group.position.z < -11.5) {
+            wm.direction = 1;
+          }
+
+          // Xoay hướng mặt mượt mà
+          const targetRot = wm.direction > 0 ? 0 : Math.PI;
+          let diff = targetRot - walkingMonk.group.rotation.y;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          walkingMonk.group.rotation.y += diff * 0.05;
+
+          // Bước đi khoan thai
+          walkingMonk.legL.rotation.x = Math.sin(wm.walkCycle) * 0.32;
+          walkingMonk.legR.rotation.x = -Math.sin(wm.walkCycle) * 0.32;
+
+          walkingMonk.torso.position.y = 0.52 + Math.abs(Math.sin(wm.walkCycle * 2)) * 0.012;
+          // Tràng hạt bồ đề khẽ lắc nhẹ theo nhịp lần hạt
+          walkingMonk.beads.rotation.z = Math.sin(wm.walkCycle) * 0.08;
+          // Đầu hơi cúi chánh niệm
+          walkingMonk.head.rotation.x = 0.18 + Math.sin(wm.walkCycle * 2) * 0.02;
         }
-
-        // Xoay hướng mặt mượt mà
-        const targetRot = wm.direction > 0 ? 0 : Math.PI;
-        let diff = targetRot - walkingMonk.group.rotation.y;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        walkingMonk.group.rotation.y += diff * 0.05;
-
-        // Bước đi khoan thai
-        walkingMonk.legL.rotation.x = Math.sin(wm.walkCycle) * 0.32;
-        walkingMonk.legR.rotation.x = -Math.sin(wm.walkCycle) * 0.32;
-
-        walkingMonk.torso.position.y = 0.52 + Math.abs(Math.sin(wm.walkCycle * 2)) * 0.012;
-        // Tràng hạt bồ đề khẽ lắc nhẹ theo nhịp lần hạt
-        walkingMonk.beads.rotation.z = Math.sin(wm.walkCycle) * 0.08;
-        // Đầu hơi cúi chánh niệm
-        walkingMonk.head.rotation.x = 0.18 + Math.sin(wm.walkCycle * 2) * 0.02;
       }
 
       // ──────────────────────────────────────────────────────────────────
-      // HỆ THỐNG NPC LAO TÁC THIỀN MÔN HẬU VIỆN (6 CHÚ TIỂU & PHẬT TỬ)
+      // HỆ THỐNG NPC LAO TÁC THIỀN MÔN HẬU VIỆN (Distance LOD)
       // ──────────────────────────────────────────────────────────────────
-      if (laborEnsembleRef.current) {
-        laborEnsembleRef.current.update(delta, stepCount, playerPosRef.current);
+      accumLaborDelta += delta;
+      const laborDx = playerPosRef.current.x - 0;
+      const laborDz = playerPosRef.current.z - (-48);
+      const laborLod = evaluateDistanceLod(
+        laborDx * laborDx + laborDz * laborDz,
+        30,
+        62,
+        104,
+        profile.detailDistanceScale,
+        profile.npcUpdateStrideScale
+      );
+      if (laborEnsembleRef.current && laborLod.active && shouldUpdateStep(stepCount, laborLod.stride, 0)) {
+        const effDelta = Math.min(0.18, accumLaborDelta);
+        accumLaborDelta = 0;
+        laborEnsembleRef.current.update(effDelta, stepCount, playerPosRef.current);
       }
 
       // ──────────────────────────────────────────────────────────────────
-      // QUÁN ÂM ĐẠI ĐIỆN: KIỂM TRA CỰ LY CHIÊM BÁI & CẬP NHẬT HOẠT ẢNH
+      // QUÁN ÂM ĐẠI ĐIỆN: KIỂM TRA CỰ LY CHIÊM BÁI & CẬP NHẬT HOẠT ẢNH (Distance LOD)
       // ──────────────────────────────────────────────────────────────────
       const inShrine = playerPosRef.current.x >= 18.0 && playerPosRef.current.x <= 48.0 &&
         playerPosRef.current.z >= 28.0 && playerPosRef.current.z <= 56.0;
@@ -3912,20 +4128,47 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         setInGuanyinShrineRange(inShrine);
       }
 
-      if (guanyinShrineRef.current) {
-        guanyinShrineRef.current.update(delta, stepCount);
+      accumGuanyinDelta += delta;
+      accumShrineNpcDelta += delta;
+      const shrineDx = playerPosRef.current.x - 33;
+      const shrineDz = playerPosRef.current.z - 42;
+      const shrineLod = evaluateDistanceLod(
+        shrineDx * shrineDx + shrineDz * shrineDz,
+        30,
+        62,
+        104,
+        profile.detailDistanceScale,
+        profile.npcUpdateStrideScale
+      );
+      if (shrineLod.active && shouldUpdateStep(stepCount, shrineLod.stride, 2)) {
+        if (guanyinShrineRef.current) {
+          const effG = Math.min(0.18, accumGuanyinDelta);
+          accumGuanyinDelta = 0;
+          guanyinShrineRef.current.update(effG, stepCount);
+        }
+        if (shrineNpcRef.current) {
+          const effS = Math.min(0.18, accumShrineNpcDelta);
+          accumShrineNpcDelta = 0;
+          shrineNpcRef.current.update(effS, stepCount, playerPosRef.current);
+        }
       }
 
-      if (shrineNpcRef.current) {
-        shrineNpcRef.current.update(delta, stepCount, playerPosRef.current);
-      }
-
-      if (mountainStairsRef.current) {
+      const stairsDx = playerPosRef.current.x - 0;
+      const stairsDz = playerPosRef.current.z - 74;
+      const stairsLod = evaluateDistanceLod(
+        stairsDx * stairsDx + stairsDz * stairsDz,
+        30,
+        62,
+        104,
+        profile.detailDistanceScale,
+        profile.npcUpdateStrideScale
+      );
+      if (mountainStairsRef.current && stairsLod.active && shouldUpdateStep(stepCount, stairsLod.stride, 3)) {
         mountainStairsRef.current.update(stepCount * 0.016);
       }
 
       // ──────────────────────────────────────────────────────────────────
-      // ĐỒNG BỘ CỘNG ĐỒNG TRỰC TUYẾN & PROXIMITY VOICE (ZERO-ALLOCATION)
+      // ĐỒNG BỘ CỘNG ĐỒNG TRỰC TUYẾN & PROXIMITY VOICE (ZERO-ALLOCATION + BUDGET)
       // ──────────────────────────────────────────────────────────────────
       _netTransformPayload.x = playerPosRef.current.x;
       _netTransformPayload.y = playerPosRef.current.y;
@@ -3936,7 +4179,18 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       communitySessionService.publishLocalTransform(_netTransformPayload);
 
       const commState = useCommunityStore.getState();
-      remotePlayerPool.update(delta, stepCount * 0.016, commState.playersById, commState.selfSessionId);
+      remotePlayerPool.update(
+        delta,
+        stepCount * 0.016,
+        commState.playersById,
+        commState.selfSessionId,
+        playerPosRef.current.x,
+        playerPosRef.current.z,
+        profile,
+        stepCount,
+        commState.activeDirectPeerId,
+        commState.directCall?.peerSessionId ?? null
+      );
       if (stepCount % 6 === 0) {
         communitySessionService.updateProximityVoiceGains(
           playerPosRef.current.x,
@@ -3945,18 +4199,31 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         );
       }
 
-      // Update User Floating Flower Lanterns (Hoa đăng người chơi thả trôi trên hồ - Zero-Allocation)
-      const lanternList = userLanternsRef.current;
-      for (let lIdx = 0; lIdx < lanternList.length; lIdx++) {
-        const lantern = lanternList[lIdx];
-        lantern.mesh.position.z += lantern.speed;
-        lantern.mesh.position.y = 0.56 + Math.sin(stepCount * 0.05 + lantern.mesh.position.x * 2) * 0.015;
-        lantern.mesh.rotation.y += 0.005;
+      // Update User Floating Flower Lanterns & Pond (Distance-Culled)
+      const pondDx = playerPosRef.current.x - (-26);
+      const pondDz = playerPosRef.current.z - 36;
+      const distToPondSq = pondDx * pondDx + pondDz * pondDz;
+      const pondLod = evaluateDistanceLod(
+        distToPondSq,
+        32,
+        68,
+        96,
+        profile.detailDistanceScale,
+        profile.npcUpdateStrideScale
+      );
+      if (pondLod.active && shouldUpdateStep(stepCount, pondLod.stride, 1)) {
+        const lanternList = userLanternsRef.current;
+        for (let lIdx = 0; lIdx < lanternList.length; lIdx++) {
+          const lantern = lanternList[lIdx];
+          lantern.mesh.position.z += lantern.speed * pondLod.stride;
+          lantern.mesh.position.y = 0.56 + Math.sin(stepCount * 0.05 + lantern.mesh.position.x * 2) * 0.015;
+          lantern.mesh.rotation.y += 0.005 * pondLod.stride;
+        }
       }
 
-      // Swimming Koi Fish & Feeding Physics: distance-culled (only compute when within 85m of pond center (-26, 36))
-      const distToPond = Math.hypot(playerPosRef.current.x - (-26), playerPosRef.current.z - 36);
-      if (distToPond < 85) {
+      // Swimming Koi Fish & Feeding Physics: distance-culled
+      const distToPond = Math.sqrt(distToPondSq);
+      if (distToPond < 85 * profile.detailDistanceScale) {
         const isFeeding = koiFeedingTimerRef.current > 0;
         if (isFeeding) {
           koiFeedingTimerRef.current--;
@@ -3976,29 +4243,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
             if (pellet.posY <= pellet.targetY) {
               pellet.posY = pellet.targetY;
               pellet.mesh.position.y = pellet.targetY;
-
-              if (pondGroupRef.current) {
-                const ripMesh = new THREE.Mesh(
-                  new THREE.RingGeometry(0.12, 0.18, 20),
-                  new THREE.MeshBasicMaterial({
-                    color: 0x5eead4,
-                    transparent: true,
-                    opacity: 0.75,
-                    side: THREE.DoubleSide,
-                  })
-                );
-                ripMesh.rotateX(-Math.PI / 2);
-                ripMesh.position.set(pellet.posX, 0.552, pellet.posZ);
-                pondGroupRef.current.add(ripMesh);
-                waterRipplesRef.current.push({
-                  mesh: ripMesh,
-                  posX: pellet.posX,
-                  posZ: pellet.posZ,
-                  scale: 1.0,
-                  maxScale: 3.2 + Math.random() * 1.2,
-                  opacity: 0.75,
-                });
-              }
+              spawnPooledWaterRipple(pellet.posX, pellet.posZ);
             }
           } else {
             pellet.life--;
@@ -4013,21 +4258,18 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
           }
         }
 
-        // Cập nhật vòng sóng nước loang dần và mờ dần
+        // Cập nhật vòng sóng nước loang dần và mờ dần (Zero-Allocation pre-allocated pool)
         const ripples = waterRipplesRef.current;
-        for (let rIdx = ripples.length - 1; rIdx >= 0; rIdx--) {
+        for (let rIdx = 0; rIdx < ripples.length; rIdx++) {
           const rip = ripples[rIdx];
+          if (!rip.active) continue;
           rip.scale += 0.045;
           rip.opacity -= 0.016;
           rip.mesh.scale.set(rip.scale, rip.scale, 1);
-          (rip.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, rip.opacity);
+          rip.mat.opacity = Math.max(0, rip.opacity);
           if (rip.opacity <= 0 || rip.scale >= rip.maxScale) {
-            if (pondGroupRef.current) {
-              pondGroupRef.current.remove(rip.mesh);
-            }
-            rip.mesh.geometry.dispose();
-            (rip.mesh.material as THREE.Material).dispose();
-            ripples.splice(rIdx, 1);
+            rip.active = false;
+            rip.mesh.visible = false;
           }
         }
 
@@ -4057,10 +4299,12 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         }
       }
 
-      // Bamboo Leaves Sway (Zero-Allocation loop)
-      const bambooList = bambooLeavesRef.current;
-      for (let bIdx = 0; bIdx < bambooList.length; bIdx++) {
-        bambooList[bIdx].rotation.z = Math.sin(stepCount * 0.02 + bIdx) * 0.05;
+      // Bamboo Leaves Sway (Distance LOD + Zero-Allocation loop)
+      if (laborLod.active && shouldUpdateStep(stepCount, laborLod.stride, 2)) {
+        const bambooList = bambooLeavesRef.current;
+        for (let bIdx = 0; bIdx < bambooList.length; bIdx++) {
+          bambooList[bIdx].rotation.z = Math.sin(stepCount * 0.02 + bIdx) * 0.05;
+        }
       }
 
       // Vintage Fan Rotating Blades (On Rainy Days Deck)
@@ -4068,11 +4312,12 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         fanBladesRef.current.rotation.z += 0.28;
       }
 
-      // Incense Smoke (throttled to every 2 frames for GPU buffer optimization)
+      // Incense Smoke (throttled to every 2 frames & scaled by particleDensity)
       if (smokeParticlesRef.current && stepCount % 2 === 0) {
+        const smokeCountActive = Math.max(12, Math.round(70 * profile.particleDensity));
         const posAttr = smokeParticlesRef.current.geometry.attributes.position;
         const arr = posAttr.array as Float32Array;
-        for (let s = 0; s < 70; s++) {
+        for (let s = 0; s < smokeCountActive; s++) {
           arr[s * 3 + 1] += 0.08;
           arr[s * 3] += Math.sin(stepCount * 0.04 + s) * 0.024;
           if (arr[s * 3 + 1] > 16) {
@@ -4083,11 +4328,12 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         posAttr.needsUpdate = true;
       }
 
-      // Kitchen Chimney Smoke
+      // Kitchen Chimney Smoke (scaled by particleDensity)
       if (kitchenSmokeRef.current && stepCount % 2 === 0) {
+        const kitchenCountActive = Math.max(10, Math.round(45 * profile.particleDensity));
         const kPosAttr = kitchenSmokeRef.current.geometry.attributes.position;
         const kArr = kPosAttr.array as Float32Array;
-        for (let s = 0; s < 45; s++) {
+        for (let s = 0; s < kitchenCountActive; s++) {
           kArr[s * 3 + 1] += 0.07;
           kArr[s * 3] += Math.sin(stepCount * 0.03 + s) * 0.018;
           if (kArr[s * 3 + 1] > 14.0) {
@@ -4111,7 +4357,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxPixelRatio));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, activeProfileRef.current.renderScaleCap));
     };
     window.addEventListener('resize', handleResize);
 
@@ -4123,6 +4369,8 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         }
       } else {
         clock.getDelta(); // Reset clock delta on tab wake to avoid physics time jump
+        lastRenderNowMs = typeof performance !== 'undefined' ? performance.now() : 0;
+        frameHealthMonitor.reset(lastRenderNowMs);
         if (!animFrameRef.current) {
           animFrameRef.current = requestAnimationFrame(animate);
         }
@@ -4131,10 +4379,17 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
+      if (tueTamIdleId !== null && typeof idleWin.cancelIdleCallback === 'function') {
+        idleWin.cancelIdleCallback(tueTamIdleId);
+      }
+      if (tueTamTimeoutId !== null) {
+        clearTimeout(tueTamTimeoutId);
+      }
       unsubBell();
       window.removeEventListener('resize', handleResize);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       disposeSharedTextures();
+      disposeCachedFaceTextures();
       mapleEnsemble.dispose();
       laborEnsemble.dispose();
       guanyinShrineData.dispose();
@@ -4163,7 +4418,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
           if (mesh.material) {
             const disposeMat = (mat: THREE.Material) => {
               const m = mat as THREE.MeshStandardMaterial;
-              if (m.map) m.map.dispose();
+              if (m.map && !m.map.userData?.sharedFaceTexture) m.map.dispose();
               if (m.normalMap) m.normalMap.dispose();
               if (m.roughnessMap) m.roughnessMap.dispose();
               if (m.metalnessMap) m.metalnessMap.dispose();
@@ -4214,19 +4469,23 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         onCloseBlessing={handleCloseBlessing}
       />
 
-      {/* Modal Tàng Kinh Các - Đọc Tụng Kinh Điển Phật Giáo */}
-      <SutraReaderModal
-        isOpen={isSutraReaderOpen}
-        onClose={() => {
-          isSutraReaderOpenRef.current = false;
-          setIsSutraReaderOpen(false);
-          monkPoseRef.current = 'STAND';
-          useZenBridge.getState().setMonkPose('STAND');
-        }}
-        onCompleteSutra={(_sutraId, merit, wisdom, peace) => {
-          propsRef.current.onAddMerit(merit, wisdom, peace, '📜 Đọc Tụng Kinh Điển Viên Mãn');
-        }}
-      />
+      {/* Modal Tàng Kinh Các - Đọc Tụng Kinh Điển Phật Giáo (Lazy-loaded on open) */}
+      {isSutraReaderOpen && (
+        <Suspense fallback={null}>
+          <SutraReaderModal
+            isOpen={isSutraReaderOpen}
+            onClose={() => {
+              isSutraReaderOpenRef.current = false;
+              setIsSutraReaderOpen(false);
+              monkPoseRef.current = 'STAND';
+              useZenBridge.getState().setMonkPose('STAND');
+            }}
+            onCompleteSutra={(_sutraId, merit, wisdom, peace) => {
+              propsRef.current.onAddMerit(merit, wisdom, peace, '📜 Đọc Tụng Kinh Điển Viên Mãn');
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

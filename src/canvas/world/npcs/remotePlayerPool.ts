@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import type { EphemeralPlayerSession } from '../../../community/domain/entities';
 import {
+  selectVisibleRemoteSessionIds,
+  shouldUpdateStep,
+  type PerformanceProfile,
+} from '../../../performance/domain';
+import {
   loadChibiCharacter,
   type ChibiCharacterRig,
 } from '../../../services/characterLoader';
@@ -38,6 +43,8 @@ interface RemoteAvatarEntry {
   targetYaw: number;
   lastBadgeKey: string;
   lastStatus: string;
+  pendingDelta: number;
+  lastSeenOrder: number;
 }
 
 function disposeChibiModelGroup(modelGroup: THREE.Group): void {
@@ -49,10 +56,10 @@ function disposeChibiModelGroup(modelGroup: THREE.Group): void {
         const standard = mat as THREE.MeshStandardMaterial & {
           map?: THREE.Texture | null;
         };
-        if (standard.map) {
+        if (standard.map && !standard.map.userData?.sharedFaceTexture) {
           standard.map.dispose();
         }
-        // Preserve module-level gradientMap (toonGrad) shared across all Chibi rigs
+        // Preserve module-level gradientMap (toonGrad) and shared face textures across all Chibi rigs
         mat.dispose();
       };
       if (Array.isArray(mesh.material)) {
@@ -93,6 +100,8 @@ function applyGraceOpacity(modelGroup: THREE.Group, isGrace: boolean): void {
 export class RemotePlayerPool {
   private readonly parentScene: THREE.Scene;
   private readonly entries: Map<string, RemoteAvatarEntry> = new Map();
+  private readonly allowedVisibleSet: Set<string> = new Set();
+  private readonly interactableScratch: THREE.Object3D[] = [];
   private readonly sharedHitGeo = new THREE.CylinderGeometry(0.45, 0.45, 1.85, 8);
   private readonly sharedHitMat = new THREE.MeshBasicMaterial({
     transparent: true,
@@ -113,11 +122,14 @@ export class RemotePlayerPool {
   }
 
   public getInteractableGroups(): THREE.Object3D[] {
-    const arr: THREE.Object3D[] = [];
+    let idx = 0;
     for (const entry of this.entries.values()) {
-      arr.push(entry.root);
+      if (entry.root.visible) {
+        this.interactableScratch[idx++] = entry.root;
+      }
     }
-    return arr;
+    this.interactableScratch.length = idx;
+    return this.interactableScratch;
   }
 
   private loadRigForEntry(entry: RemoteAvatarEntry, appearance: CharacterAppearance): void {
@@ -212,6 +224,8 @@ export class RemotePlayerPool {
       targetYaw: session.transform.yaw,
       lastBadgeKey: '',
       lastStatus: session.status,
+      pendingDelta: 0,
+      lastSeenOrder: 0,
     };
 
     this.drawNameplate(entry, session);
@@ -313,33 +327,65 @@ export class RemotePlayerPool {
   }
 
   /**
-   * Zero-Allocation per-frame remote avatar sync, smooth transform lerp, and 10m cleanup.
+   * Zero-Allocation per-frame remote avatar sync, crowd priority budget, strided animation, and 10m cleanup.
    */
   public update(
     delta: number,
     elapsedSec: number,
     playersById: Record<string, EphemeralPlayerSession>,
-    selfSessionId: string | null
+    selfSessionId: string | null,
+    playerX: number = 0,
+    playerZ: number = 0,
+    profile?: PerformanceProfile,
+    stepCount: number = 0,
+    priorityPeerId: string | null = null,
+    activeCallPeerId: string | null = null
   ): void {
-    // 1. Purge expired peers absent from playersById
+    const maxVisible = profile ? profile.maxRemoteAvatars : 24;
+    const remoteStride = profile ? profile.remoteUpdateStride : 1;
+
+    // 1. Select priority + nearest visible remote peers without heap allocations
+    selectVisibleRemoteSessionIds(
+      playersById,
+      selfSessionId,
+      playerX,
+      playerZ,
+      maxVisible,
+      priorityPeerId,
+      activeCallPeerId,
+      this.allowedVisibleSet
+    );
+
+    // 2. Purge expired peers absent from playersById & cap hidden pooled rigs cleanly
+    const softCacheCap = maxVisible + 6;
     for (const [sid, entry] of this.entries.entries()) {
       const peer = playersById[sid];
       if (!peer || sid === selfSessionId) {
         this.disposeEntry(entry);
         this.entries.delete(sid);
+      } else if (!this.allowedVisibleSet.has(sid)) {
+        entry.root.visible = false;
+        if (this.entries.size > softCacheCap) {
+          this.disposeEntry(entry);
+          this.entries.delete(sid);
+        }
       }
     }
 
     const lerpAlpha = 1 - Math.exp(-14 * Math.min(0.1, delta));
+    let phaseIdx = 0;
 
-    // 2. Spawn or interpolate active / grace peers cleanly without heap allocations
+    // 3. Spawn or interpolate budgeted visible peers without heap allocations
     for (const sid in playersById) {
       if (sid === selfSessionId) continue;
+      if (!this.allowedVisibleSet.has(sid)) continue;
       const peer = playersById[sid];
       let entry = this.entries.get(sid);
       if (!entry) {
         entry = this.createEntry(peer);
       }
+      entry.root.visible = true;
+      entry.lastSeenOrder = stepCount;
 
       // Rebuild rig only if appearance attributes changed (zero string alloc per frame)
       if (
@@ -385,7 +431,14 @@ export class RemotePlayerPool {
       }
 
       this.drawNameplate(entry, peer);
-      this.syncRigAnimation(entry, peer, delta);
+
+      // Strided mixer stepping keeps smooth playback while cutting bone matrix cost on SAVER
+      entry.pendingDelta += delta;
+      if (shouldUpdateStep(stepCount, remoteStride, phaseIdx++)) {
+        const stepDelta = Math.min(0.12, entry.pendingDelta);
+        entry.pendingDelta = 0;
+        this.syncRigAnimation(entry, peer, stepDelta);
+      }
     }
   }
 

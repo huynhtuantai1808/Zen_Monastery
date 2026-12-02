@@ -61,7 +61,8 @@ export const TopHeaderHUD: React.FC<TopHeaderHUDProps> = ({
   onDrinkTea,
   onToggleMobileDrawer,
 }) => {
-  const { stats, graphicsQuality } = useGameStore();
+  const { stats, performanceSettings } = useGameStore();
+  const perfTier = performanceSettings.quality;
   const character = stats.character;
   const level = stats.level;
   const merit = stats.congDuc;
@@ -184,18 +185,25 @@ export const TopHeaderHUD: React.FC<TopHeaderHUDProps> = ({
 
         {/* RIGHT: ACTIONS & CONTROLS */}
         <div className="flex items-center gap-1.5 sm:gap-2">
-          {/* Cài đặt Đồ Họa (Thấp / Cao) */}
+          {/* Cài đặt Đồ Họa & Hiệu Năng */}
           <button
             onClick={onOpenGraphicsModal}
-            title="Tùy chỉnh Đồ Họa (Thấp / Cao)"
-            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl border font-serif text-[11px] sm:text-xs flex items-center gap-1.5 cursor-pointer transition shadow-md ${graphicsQuality === 'HIGH'
-              ? 'bg-amber-500/20 border-amber-400/60 text-amber-200 hover:bg-amber-500/30'
-              : 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200 hover:bg-emerald-500/30'
-              }`}
+            title="Cài Đặt Đồ Họa & Hiệu Năng (Tiết Kiệm / Cân Bằng / Sắc Nét)"
+            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl border font-serif text-[11px] sm:text-xs flex items-center gap-1.5 cursor-pointer transition shadow-md ${
+              perfTier === 'HIGH'
+                ? 'bg-amber-500/20 border-amber-400/60 text-amber-200 hover:bg-amber-500/30'
+                : perfTier === 'BALANCED'
+                  ? 'bg-sky-500/20 border-sky-400/60 text-sky-200 hover:bg-sky-500/30'
+                  : 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200 hover:bg-emerald-500/30'
+            }`}
           >
             <Sliders className="w-3.5 h-3.5" />
             <span className="font-semibold hidden xs:inline">
-              {graphicsQuality === 'HIGH' ? 'Đồ Họa: Cao' : 'Đồ Họa: Thấp ⚡'}
+              {perfTier === 'HIGH'
+                ? 'Đồ Họa: Sắc Nét ✨'
+                : perfTier === 'BALANCED'
+                  ? 'Đồ Họa: Cân Bằng'
+                  : 'Đồ Họa: Tiết Kiệm ⚡'}
             </span>
           </button>
 

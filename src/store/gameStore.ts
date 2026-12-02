@@ -4,6 +4,41 @@ import { soundEngine } from '../services/audioEngine';
 import { LEGACY_DEFAULT_MONK_NAME } from '../community/domain/entities';
 import { generateRandomMonkAppearance } from '../community/domain/randomIdentity';
 import { hasActiveEphemeralSessionToken } from '../community/infrastructure/wsCommunityClient';
+import { zenWorldBridge } from '../canvas/bridge/zenWorldBridge';
+import {
+  detectInitialPerformanceSettings,
+  getPresetDefaultSettings,
+  normalizeQualityTier,
+  resolvePerformanceProfile,
+  sanitizePerformanceSettings,
+  toLegacyGraphicsQuality,
+  type HardwareCapabilitySignals,
+  type PerformanceQualityTier,
+  type PerformanceSettings,
+} from '../performance/domain';
+
+function collectBrowserHardwareSignals(): HardwareCapabilitySignals | undefined {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return undefined;
+  }
+  try {
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    const prefersReducedMotion =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        : false;
+    return {
+      hardwareConcurrency: nav.hardwareConcurrency,
+      deviceMemoryGb: nav.deviceMemory,
+      viewportWidth: window.innerWidth,
+      devicePixelRatio: window.devicePixelRatio,
+      isTouchDevice: (nav.maxTouchPoints ?? 0) > 0,
+      prefersReducedMotion,
+    };
+  } catch {
+    return undefined;
+  }
+}
 
 export const ZONES: Record<ZoneId, ZoneInfo> = {
   sanChua: {
@@ -141,9 +176,15 @@ export interface GameState {
   clickStreak: number;
   activeModal: 'dialogue' | 'dharma' | 'breathing' | 'sweep' | 'tea' | 'journal' | 'map' | 'guest' | 'character' | null;
 
-  // Graphics Settings
+  // Graphics & Low-Spec Performance Settings
   graphicsQuality: GraphicsQuality;
+  performanceSettings: PerformanceSettings;
+  autoScaleNotice: string | null;
   setGraphicsQuality: (quality: GraphicsQuality) => void;
+  setPerformanceQuality: (tier: PerformanceQualityTier) => void;
+  setPerformanceSettings: (partial: Partial<PerformanceSettings>) => void;
+  applyAutoScaleDowngrade: (nextTier: PerformanceQualityTier) => void;
+  dismissAutoScaleNotice: () => void;
   characterCustomized: boolean;
 
   // Quest & Knowledge Progress
@@ -199,12 +240,63 @@ export const useGameStore = create<GameState>((set, get) => ({
   clickStreak: 0,
   activeModal: null,
 
-  // Graphics setting default to LOW for smooth, lag-free experience on all devices
+  // Performance & Graphics setting default to SAVER (LOW) for smooth, lag-free experience
   graphicsQuality: 'LOW',
+  performanceSettings: getPresetDefaultSettings('SAVER'),
+  autoScaleNotice: null,
   setGraphicsQuality: (quality: GraphicsQuality) => {
-    set({ graphicsQuality: quality });
+    const tier = normalizeQualityTier(quality, 'SAVER');
+    get().setPerformanceQuality(tier);
+  },
+  setPerformanceQuality: (tier: PerformanceQualityTier) => {
+    const normalized = normalizeQualityTier(tier, 'SAVER');
+    const prev = get().performanceSettings;
+    const preset = getPresetDefaultSettings(normalized);
+    const nextSettings: PerformanceSettings = {
+      ...preset,
+      autoScale: prev.autoScale,
+    };
+    set({
+      performanceSettings: nextSettings,
+      graphicsQuality: toLegacyGraphicsQuality(nextSettings.quality),
+      autoScaleNotice: null,
+    });
+    zenWorldBridge.commands.setPerformanceProfile(resolvePerformanceProfile(nextSettings));
     get().saveToStorage();
   },
+  setPerformanceSettings: (partial: Partial<PerformanceSettings>) => {
+    const current = get().performanceSettings;
+    const sanitized = sanitizePerformanceSettings(
+      { ...current, ...partial },
+      toLegacyGraphicsQuality(current.quality),
+      current.quality
+    );
+    set({
+      performanceSettings: sanitized,
+      graphicsQuality: toLegacyGraphicsQuality(sanitized.quality),
+    });
+    zenWorldBridge.commands.setPerformanceProfile(resolvePerformanceProfile(sanitized));
+    get().saveToStorage();
+  },
+  applyAutoScaleDowngrade: (nextTier: PerformanceQualityTier) => {
+    const current = get().performanceSettings;
+    if (!current.autoScale || current.quality === nextTier) return;
+    const normalized = normalizeQualityTier(nextTier, 'SAVER');
+    const preset = getPresetDefaultSettings(normalized);
+    const nextSettings: PerformanceSettings = {
+      ...preset,
+      autoScale: true,
+    };
+    const tierLabel = normalized === 'SAVER' ? 'Tiết Kiệm ⚡' : 'Cân Bằng ✨';
+    set({
+      performanceSettings: nextSettings,
+      graphicsQuality: toLegacyGraphicsQuality(nextSettings.quality),
+      autoScaleNotice: `Khung hình giảm kéo dài — hệ thống đã tự chuyển sang mức ${tierLabel} để giữ mượt mà.`,
+    });
+    zenWorldBridge.commands.setPerformanceProfile(resolvePerformanceProfile(nextSettings));
+    get().saveToStorage();
+  },
+  dismissAutoScaleNotice: () => set({ autoScaleNotice: null }),
 
   // Quest progress tracking
   questProgress: {
@@ -511,8 +603,8 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   saveToStorage: () => {
     try {
-      const { stats, quests, journal, graphicsQuality, questProgress, unlockedQuotes, characterCustomized } = get();
-      const payload = { stats, quests, journal, graphicsQuality, questProgress, unlockedQuotes, characterCustomized };
+      const { stats, quests, journal, graphicsQuality, performanceSettings, questProgress, unlockedQuotes, characterCustomized } = get();
+      const payload = { stats, quests, journal, graphicsQuality, performanceSettings, questProgress, unlockedQuotes, characterCustomized };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // Ignore storage errors
@@ -541,6 +633,15 @@ export const useGameStore = create<GameState>((set, get) => ({
         const lvl = typeof parsed.level === 'number' ? parsed.level : (parsed.stats?.level ?? current.stats.level);
         const merit = typeof parsed.merit === 'number' ? parsed.merit : (parsed.stats?.congDuc ?? current.stats.congDuc);
         const stam = typeof parsed.stamina === 'number' ? parsed.stamina : (parsed.stats?.tamLuc ?? current.stats.tamLuc);
+        const hasStoredPerf = Boolean(parsed.performanceSettings || parsed.graphicsQuality);
+        const hardwareDefault = hasStoredPerf
+          ? current.performanceSettings
+          : detectInitialPerformanceSettings(collectBrowserHardwareSignals());
+        const sanitizedPerf = sanitizePerformanceSettings(
+          parsed.performanceSettings,
+          parsed.graphicsQuality,
+          hardwareDefault.quality
+        );
 
         set({
           characterCustomized: wasCustomized,
@@ -556,7 +657,8 @@ export const useGameStore = create<GameState>((set, get) => ({
           },
           quests: parsed.quests || current.quests,
           journal: parsed.journal || current.journal,
-          graphicsQuality: parsed.graphicsQuality || current.graphicsQuality,
+          performanceSettings: sanitizedPerf,
+          graphicsQuality: toLegacyGraphicsQuality(sanitizedPerf.quality),
           questProgress: parsed.questProgress || current.questProgress,
           unlockedQuotes: parsed.unlockedQuotes || current.unlockedQuotes,
         });
@@ -564,11 +666,21 @@ export const useGameStore = create<GameState>((set, get) => ({
           get().saveToStorage();
         }
       } else {
-        // Persist initial generated random identity so tab refreshes within 10m stay consistent
+        // Detect safe initial performance settings on fresh launch & persist initial random identity
+        const detected = detectInitialPerformanceSettings(collectBrowserHardwareSignals());
+        set({
+          performanceSettings: detected,
+          graphicsQuality: toLegacyGraphicsQuality(detected.quality),
+        });
         get().saveToStorage();
       }
     } catch {
-      // Ignore parse errors
+      // Recover safely from corrupted JSON save payload
+      const safeDefaults = detectInitialPerformanceSettings(collectBrowserHardwareSignals());
+      set({
+        performanceSettings: safeDefaults,
+        graphicsQuality: toLegacyGraphicsQuality(safeDefaults.quality),
+      });
     }
   },
 }));

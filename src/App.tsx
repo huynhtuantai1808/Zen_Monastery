@@ -54,6 +54,9 @@ export default function App() {
     questProgress,
     updateQuestProgress,
     unlockedQuotes,
+    performanceSettings,
+    autoScaleNotice,
+    dismissAutoScaleNotice,
   } = useGameStore();
 
   const character = stats.character;
@@ -86,17 +89,44 @@ export default function App() {
 
   const [openWorldActivity, setOpenWorldActivity] = useState<'NONE' | 'SWEEP' | 'TEA' | 'DHARMA'>('NONE');
 
-  // Khởi tạo audio & BGM listeners
+  // Đồng bộ lớp `.low-fx` lên document.body để tắt backdrop-blur nặng khi bật Giao Diện Nhẹ
+  useEffect(() => {
+    document.body.classList.toggle('low-fx', performanceSettings.liteUi);
+    return () => {
+      document.body.classList.remove('low-fx');
+    };
+  }, [performanceSettings.liteUi]);
+
+  // Khởi tạo audio & BGM listeners (trì hoãn nạp voice nặng để vào cảnh 3D tức thì)
   useEffect(() => {
     cancelLegacySpeechSynthesis();
-    preloadMonkVoiceAudio();
     soundEngine.registerAutoplayOnFirstGesture();
     soundEngine.playBGM();
+
+    let idleHandle: number | null = null;
+    let timerHandle: ReturnType<typeof setTimeout> | null = null;
+    const winWithIdle = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof winWithIdle.requestIdleCallback === 'function') {
+      idleHandle = winWithIdle.requestIdleCallback(() => preloadMonkVoiceAudio(), { timeout: 3000 });
+    } else {
+      timerHandle = setTimeout(() => preloadMonkVoiceAudio(), 2500);
+    }
 
     const unsub = soundEngine.addBgmListener((playing) => {
       setIsBgmPlaying(playing);
     });
-    return () => unsub();
+    return () => {
+      unsub();
+      if (idleHandle !== null && typeof winWithIdle.cancelIdleCallback === 'function') {
+        winWithIdle.cancelIdleCallback(idleHandle);
+      }
+      if (timerHandle !== null) {
+        clearTimeout(timerHandle);
+      }
+    };
   }, []);
 
   const spawnFloatingText = useCallback((text: string, color = 'text-amber-300', x = 50, y = 50) => {
@@ -202,11 +232,14 @@ export default function App() {
   return (
     <div
       onClick={() => soundEngine.initContext()}
-      className="relative w-screen h-screen overflow-hidden bg-stone-950 text-stone-100 select-none font-sans flex flex-col"
+      className={`relative w-screen h-screen overflow-hidden bg-stone-950 text-stone-100 select-none font-sans flex flex-col ${
+        performanceSettings.liteUi ? 'low-fx' : ''
+      }`}
     >
       {/* =========================================================
           1. FLOATING TOP HUD (COMPONENT HÓA TÁCH BIỆT)
           ========================================================= */}
+      {/* TOP HUD */}
       <TopHeaderHUD
         timePhase={timePhase}
         isRaining={isRaining}
@@ -240,6 +273,20 @@ export default function App() {
         onDrinkTea={handleDrinkTea}
         onToggleMobileDrawer={() => setShowMobileDrawer((prev) => !prev)}
       />
+
+      {/* AUTO-SCALE PERFORMANCE NOTICE TOAST (T026) */}
+      {autoScaleNotice && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 max-w-md w-[calc(100%-2rem)] bg-stone-900/95 border border-emerald-400/50 text-emerald-100 px-4 py-2.5 rounded-2xl shadow-2xl flex items-center justify-between gap-3 text-xs font-serif pointer-events-auto animate-fade-in">
+          <span>⚡ {autoScaleNotice}</span>
+          <button
+            onClick={dismissAutoScaleNotice}
+            className="text-stone-400 hover:text-white p-1 rounded-lg hover:bg-stone-800 transition-colors cursor-pointer shrink-0"
+            title="Đóng thông báo"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* MOBILE ZEN DRAWER / SHEET */}
       {showMobileDrawer && (

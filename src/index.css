@@ -87,6 +87,25 @@ body {
     inset 0 1px 1px rgba(255, 255, 255, 0.2);
 }
 
+/* Lite UI mode (.low-fx) eliminates expensive GPU backdrop blur compositing over WebGL */
+.low-fx .zen-glass-panel,
+.low-fx .anime-glass-panel,
+.low-fx .anime-pill,
+.low-fx [class*="backdrop-blur"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.low-fx .zen-glass-panel,
+.low-fx .anime-glass-panel {
+  background: rgba(17, 11, 34, 0.94);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+.low-fx .anime-pill {
+  background: rgba(24, 18, 42, 0.9);
+}
+
 .zen-paper-panel,
 .anime-paper-panel {
   background: linear-gradient(135deg, #fff7fa 0%, #fdf2f8 100%);

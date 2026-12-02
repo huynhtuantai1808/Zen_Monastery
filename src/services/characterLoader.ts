@@ -85,8 +85,22 @@ function makeToonMat(color: number, opts: Partial<THREE.MeshToonMaterialParamete
   });
 }
 
-/** Vẽ ngũ quan khuôn mặt Chibi Anime sắc nét độ phân giải cao lên CanvasTexture */
+const cachedFaceTextureMap = new Map<string, THREE.CanvasTexture>();
+
+export function disposeCachedFaceTextures(): void {
+  cachedFaceTextureMap.forEach((tex) => {
+    tex.dispose();
+  });
+  cachedFaceTextureMap.clear();
+}
+
+/** Vẽ ngũ quan khuôn mặt Chibi Anime sắc nét lên CanvasTexture dùng chung theo kiểu tóc/giới tính */
 function createChibiFaceTexture(isFemale: boolean, isShaved: boolean): THREE.CanvasTexture {
+  const cacheKey = `${isFemale ? 'f' : 'm'}_${isShaved ? 'shaved' : 'hair'}`;
+  const cached = cachedFaceTextureMap.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
   const W = 512;
   const H = 512;
   const canvas = document.createElement('canvas');
@@ -231,12 +245,14 @@ function createChibiFaceTexture(isFemale: boolean, isShaved: boolean): THREE.Can
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.ClampToEdgeWrapping;
   texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.userData.sharedFaceTexture = true;
+  cachedFaceTextureMap.set(cacheKey, texture);
   return texture;
 }
 
 /**
  * Xây dựng Mô hình Nhân vật 3D Anime Chibi chuẩn Mẫu Thiết Kế Đồ Lam Phật Tử
- * Hoàn toàn đồng bộ với CharacterCreationModal, ZenCharacterSprite và ZenOpenWorld
+ * Hoàn toàn đồng bộ với CharacterCreationModal và ZenCharacterSprite
  */
 export async function loadChibiCharacter(character: CharacterAppearance): Promise<ChibiCharacterRig> {
   const isFemale = character.gender === 'female';

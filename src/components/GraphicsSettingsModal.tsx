@@ -1,29 +1,59 @@
 import React from 'react';
-import { X, Sparkles, Zap, Check, Monitor, Sliders } from 'lucide-react';
+import { X, Sparkles, Zap, Check, Monitor, Sliders, Gauge } from 'lucide-react';
 import { useGameStore } from '../store/gameStore';
-import type { GraphicsQuality } from '../types/game';
+import type { PerformanceQualityTier } from '../performance/domain';
 
 interface GraphicsSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
+const QUALITY_CARDS: Array<{
+  tier: PerformanceQualityTier;
+  title: string;
+  badge: string;
+  badgeClass: string;
+  desc: string;
+  bullets: [string, string];
+  iconBgActive: string;
+}> = [
+  {
+    tier: 'SAVER',
+    title: 'Đồ họa Tiết Kiệm (Máy yếu)',
+    badge: 'Mượt tối đa ⚡',
+    badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
+    desc: 'Giới hạn phân giải nhẹ, tắt bóng động & làm mờ nền, giảm mật độ hạt và ưu tiên đồng tu ở gần.',
+    bullets: ['Mục tiêu 30 FPS ổn định, mát máy', 'Tối đa 6 đồng tu 3D gần nhất'],
+    iconBgActive: 'bg-emerald-500/20 text-emerald-300',
+  },
+  {
+    tier: 'BALANCED',
+    title: 'Đồ họa Cân Bằng (Phổ thông)',
+    badge: 'Ổn định ✨',
+    badgeClass: 'bg-sky-500/20 text-sky-300 border-sky-500/30',
+    desc: 'Phân giải 1.0x sắc rõ, bật khử răng cưa, tắt bóng động nặng để giữ 60 FPS êm dịu trên laptop văn phòng.',
+    bullets: ['Pixel Ratio 1.0x • Không bóng nặng', 'Hiển thị tới 12 đồng tu 3D'],
+    iconBgActive: 'bg-sky-500/20 text-sky-300',
+  },
+  {
+    tier: 'HIGH',
+    title: 'Đồ họa Sắc Nét (Máy khỏe)',
+    badge: 'Đầy đủ 💎',
+    badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
+    desc: 'Độ phân giải 1.25x, bóng đổ PCF 1024x1024, mật độ hạt thời tiết và tầm nhìn toàn cảnh tối đa.',
+    bullets: ['Pixel Ratio 1.25x • Bóng PCF 1024', 'Hiển thị tới 24 đồng tu 3D'],
+    iconBgActive: 'bg-amber-500/20 text-amber-300',
+  },
+];
+
 export const GraphicsSettingsModal: React.FC<GraphicsSettingsModalProps> = ({ isOpen, onClose }) => {
-  const { graphicsQuality, setGraphicsQuality } = useGameStore();
+  const { performanceSettings, setPerformanceQuality, setPerformanceSettings } = useGameStore();
 
   if (!isOpen) return null;
 
-  const handleSelect = (quality: GraphicsQuality) => {
-    setGraphicsQuality(quality);
-  };
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-      <div className="relative w-full max-w-lg bg-stone-900 border border-amber-500/30 rounded-2xl p-6 shadow-2xl text-stone-100 overflow-hidden font-sans">
-        {/* Glow corner decorations */}
-        <div className="absolute -top-16 -right-16 w-32 h-32 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
-        <div className="absolute -bottom-16 -left-16 w-32 h-32 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none" />
-
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm animate-fade-in">
+      <div className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto bg-stone-900 border border-amber-500/30 rounded-2xl p-5 sm:p-6 shadow-2xl text-stone-100 font-sans">
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-stone-800">
           <div className="flex items-center gap-2.5">
@@ -32,117 +62,129 @@ export const GraphicsSettingsModal: React.FC<GraphicsSettingsModalProps> = ({ is
             </div>
             <div>
               <h2 className="text-lg font-serif font-bold text-amber-200">Cài Đặt Đồ Họa & Hiệu Năng</h2>
-              <p className="text-xs text-stone-400 font-serif">Tùy chỉnh để tối ưu FPS hoặc độ sắc nét của hình ảnh</p>
+              <p className="text-xs text-stone-400 font-serif">
+                Tùy chỉnh để tối ưu mượt mà cho máy cấu hình thấp hoặc nâng cao độ sắc nét
+              </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-stone-400 hover:text-stone-200 hover:bg-stone-800 transition-colors"
+            className="p-1.5 rounded-lg text-stone-400 hover:text-stone-200 hover:bg-stone-800 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Options */}
-        <div className="mt-5 space-y-3.5">
-          {/* Low Quality Option */}
-          <div
-            onClick={() => handleSelect('LOW')}
-            className={`cursor-pointer rounded-xl p-4 border transition-all duration-200 ${
-              graphicsQuality === 'LOW'
-                ? 'bg-amber-950/30 border-amber-500/80 ring-2 ring-amber-500/20'
-                : 'bg-stone-950/40 border-stone-800 hover:border-stone-700 hover:bg-stone-800/30'
-            }`}
-          >
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-3">
-                <div className={`p-2.5 rounded-xl ${graphicsQuality === 'LOW' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-stone-800 text-stone-400'}`}>
-                  <Zap className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-serif font-bold text-sm text-stone-100">Đồ họa Tiết Kiệm (Thấp)</span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                      Tối ưu mượt mà ⚡
-                    </span>
+        {/* 3 Quality Tiers */}
+        <div className="mt-4 space-y-3">
+          {QUALITY_CARDS.map((card) => {
+            const active = performanceSettings.quality === card.tier;
+            return (
+              <div
+                key={card.tier}
+                onClick={() => setPerformanceQuality(card.tier)}
+                className={`cursor-pointer rounded-xl p-3.5 sm:p-4 border transition-all duration-200 ${
+                  active
+                    ? 'bg-amber-950/30 border-amber-500/80 ring-2 ring-amber-500/20'
+                    : 'bg-stone-950/40 border-stone-800 hover:border-stone-700 hover:bg-stone-800/30'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-3">
+                    <div className={`p-2 rounded-xl ${active ? card.iconBgActive : 'bg-stone-800 text-stone-400'}`}>
+                      {card.tier === 'SAVER' ? (
+                        <Zap className="w-5 h-5" />
+                      ) : card.tier === 'BALANCED' ? (
+                        <Gauge className="w-5 h-5" />
+                      ) : (
+                        <Sparkles className="w-5 h-5" />
+                      )}
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-serif font-bold text-sm text-stone-100">{card.title}</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${card.badgeClass}`}>
+                          {card.badge}
+                        </span>
+                      </div>
+                      <p className="text-xs text-stone-400 mt-1">{card.desc}</p>
+                    </div>
                   </div>
-                  <p className="text-xs text-stone-400 mt-1">
-                    Độ phân giải 1.0x, tắt bóng động phức tạp. Giảm tải GPU & nhiệt độ máy, tối đa hóa FPS.
-                  </p>
+                  {active && (
+                    <div className="p-1 rounded-full bg-amber-500 text-stone-950 shrink-0">
+                      <Check className="w-4 h-4 stroke-[3]" />
+                    </div>
+                  )}
                 </div>
-              </div>
-              {graphicsQuality === 'LOW' && (
-                <div className="p-1 rounded-full bg-amber-500 text-stone-950">
-                  <Check className="w-4 h-4 stroke-[3]" />
-                </div>
-              )}
-            </div>
 
-            <div className="mt-3 pt-3 border-t border-stone-800/60 grid grid-cols-2 gap-2 text-[11px] text-stone-400">
-              <div className="flex items-center gap-1.5">
-                <span className="text-emerald-400 font-bold">•</span> Pixel Ratio: 1.0 (Tiêu chuẩn)
+                <div className="mt-2.5 pt-2.5 border-t border-stone-800/60 grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-stone-400">
+                  <div>• {card.bullets[0]}</div>
+                  <div>• {card.bullets[1]}</div>
+                </div>
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-emerald-400 font-bold">•</span> Bóng đổ động: Tắt
-              </div>
-            </div>
-          </div>
+            );
+          })}
+        </div>
 
-          {/* High Quality Option */}
-          <div
-            onClick={() => handleSelect('HIGH')}
-            className={`cursor-pointer rounded-xl p-4 border transition-all duration-200 ${
-              graphicsQuality === 'HIGH'
-                ? 'bg-amber-950/30 border-amber-500/80 ring-2 ring-amber-500/20'
-                : 'bg-stone-950/40 border-stone-800 hover:border-stone-700 hover:bg-stone-800/30'
-            }`}
-          >
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-3">
-                <div className={`p-2.5 rounded-xl ${graphicsQuality === 'HIGH' ? 'bg-amber-500/20 text-amber-300' : 'bg-stone-800 text-stone-400'}`}>
-                  <Sparkles className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-serif font-bold text-sm text-stone-100">Đồ họa Tiêu Chuẩn (Cao)</span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                      Sắc nét ✨
-                    </span>
-                  </div>
-                  <p className="text-xs text-stone-400 mt-1">
-                    Độ phân giải 1.25x, bóng đổ PCF Shadow Map 1024x1024 tối ưu (không giật lag GPU).
-                  </p>
-                </div>
+        {/* Fine-grained Toggles */}
+        <div className="mt-4 pt-4 border-t border-stone-800 space-y-2.5">
+          <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-stone-950/50 border border-stone-800 cursor-pointer hover:border-stone-700">
+            <div>
+              <div className="text-xs font-serif font-semibold text-stone-100">Tự Động Thích Ứng khi FPS giảm</div>
+              <div className="text-[11px] text-stone-400">
+                Tự động hạ nhẹ hiệu ứng phụ nếu tốc độ khung hình giảm kéo dài
               </div>
-              {graphicsQuality === 'HIGH' && (
-                <div className="p-1 rounded-full bg-amber-500 text-stone-950">
-                  <Check className="w-4 h-4 stroke-[3]" />
-                </div>
-              )}
             </div>
+            <input
+              type="checkbox"
+              checked={performanceSettings.autoScale}
+              onChange={(e) => setPerformanceSettings({ autoScale: e.target.checked })}
+              className="w-4 h-4 accent-emerald-500 cursor-pointer"
+            />
+          </label>
 
-            <div className="mt-3 pt-3 border-t border-stone-800/60 grid grid-cols-2 gap-2 text-[11px] text-stone-400">
-              <div className="flex items-center gap-1.5">
-                <span className="text-amber-400 font-bold">•</span> Pixel Ratio: 1.25x (Khử răng cưa)
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-amber-400 font-bold">•</span> Bóng đổ PCF: 1024x1024
+          <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-stone-950/50 border border-stone-800 cursor-pointer hover:border-stone-700">
+            <div>
+              <div className="text-xs font-serif font-semibold text-stone-100">Giao Diện Nhẹ (Tắt làm mờ nền)</div>
+              <div className="text-[11px] text-stone-400">
+                Giảm tải GPU đáng kể khi mở nhiều bảng hội thoại và HUD
               </div>
             </div>
-          </div>
+            <input
+              type="checkbox"
+              checked={performanceSettings.liteUi}
+              onChange={(e) => setPerformanceSettings({ liteUi: e.target.checked })}
+              className="w-4 h-4 accent-emerald-500 cursor-pointer"
+            />
+          </label>
+
+          <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-stone-950/50 border border-stone-800 cursor-pointer hover:border-stone-700">
+            <div>
+              <div className="text-xs font-serif font-semibold text-stone-100">Giới Hạn 30 FPS Tiết Kiệm Pin</div>
+              <div className="text-[11px] text-stone-400">
+                Giảm nhiệt độ máy và tiết kiệm pin trên laptop / điện thoại
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={performanceSettings.targetFps === 30}
+              onChange={(e) => setPerformanceSettings({ targetFps: e.target.checked ? 30 : 60 })}
+              className="w-4 h-4 accent-emerald-500 cursor-pointer"
+            />
+          </label>
         </div>
 
         {/* Footer info note */}
-        <div className="mt-5 p-3 rounded-xl bg-stone-950/60 border border-stone-800/80 flex items-center gap-2.5 text-xs text-stone-400">
+        <div className="mt-4 p-3 rounded-xl bg-stone-950/60 border border-stone-800/80 flex items-center gap-2.5 text-xs text-stone-400">
           <Monitor className="w-4 h-4 text-amber-400 shrink-0" />
-          <span>Cài đặt được lưu tự động vào trình duyệt và áp dụng tức thì.</span>
+          <span>Áp dụng tức thì không tải lại trang và tự động lưu vào trình duyệt.</span>
         </div>
 
         {/* Close button */}
         <div className="mt-4 flex justify-end">
           <button
             onClick={onClose}
-            className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-serif font-bold text-xs transition-all shadow-md active:scale-95"
+            className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-serif font-bold text-xs transition-all shadow-md active:scale-95 cursor-pointer"
           >
             Đóng & Tiếp tục
           </button>
@@ -151,4 +193,3 @@ export const GraphicsSettingsModal: React.FC<GraphicsSettingsModalProps> = ({ is
     </div>
   );
 };
-
