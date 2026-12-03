@@ -1,4 +1,161 @@
 import * as THREE from 'three';
+import {
+  computeRectangularRoofMetrics,
+  getRectangularRoofCorners,
+  sampleCurvedRoofElevation,
+} from '../../domain/templeRoofGeometry';
+
+const ROOF_UP_AXIS = new THREE.Vector3(0, 1, 0);
+
+function buildAxisAlignedCurvedRoof(
+  width: number,
+  depth: number,
+  riseHeight: number,
+  matTile: THREE.Material,
+  matGold?: THREE.Material,
+  matTrim?: THREE.Material
+): THREE.Group {
+  const roofGroup = new THREE.Group();
+  const metrics = computeRectangularRoofMetrics({ width, depth, riseHeight });
+
+  const segX = 24;
+  const segZ = 24;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let iz = 0; iz <= segZ; iz++) {
+    const fz = iz / segZ;
+    const z = -metrics.halfDepth + fz * metrics.depth;
+    for (let ix = 0; ix <= segX; ix++) {
+      const fx = ix / segX;
+      const x = -metrics.halfWidth + fx * metrics.width;
+      const y = sampleCurvedRoofElevation(metrics, x, z);
+      positions.push(x, y, z);
+      uvs.push(fx * Math.max(2, Math.round(metrics.width / 3)), fz * Math.max(2, Math.round(metrics.depth / 3)));
+    }
+  }
+
+  for (let iz = 0; iz < segZ; iz++) {
+    for (let ix = 0; ix < segX; ix++) {
+      const a = iz * (segX + 1) + ix;
+      const b = iz * (segX + 1) + (ix + 1);
+      const c = (iz + 1) * (segX + 1) + ix;
+      const d = (iz + 1) * (segX + 1) + (ix + 1);
+      indices.push(a, c, b);
+      indices.push(b, c, d);
+    }
+  }
+
+  const roofGeo = new THREE.BufferGeometry();
+  roofGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  roofGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  roofGeo.setIndex(indices);
+  roofGeo.computeVertexNormals();
+
+  const roofMesh = new THREE.Mesh(roofGeo, matTile);
+  roofMesh.castShadow = true;
+  roofMesh.receiveShadow = true;
+  roofGroup.add(roofMesh);
+
+  // Solid underside eave fascia & ceiling plate so interior beams never clip or leave hollow gaps
+  const eaveTrim = new THREE.Mesh(
+    new THREE.BoxGeometry(metrics.width * 0.99, 0.16, metrics.depth * 0.99),
+    matTrim ?? matTile
+  );
+  eaveTrim.position.set(0, 0.06, 0);
+  eaveTrim.receiveShadow = true;
+  roofGroup.add(eaveTrim);
+
+  // Central horizontal ridge beam when roof is rectangular (width !== depth)
+  if (metrics.ridgeAxis === 'X') {
+    const ridgeLen = metrics.ridgeHalfX * 2 + 0.35;
+    const ridgeBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.22, ridgeLen, 8),
+      matTile
+    );
+    ridgeBeam.rotation.z = Math.PI / 2;
+    ridgeBeam.position.set(0, metrics.ridgePeakY + 0.06, 0);
+    roofGroup.add(ridgeBeam);
+
+    if (matGold) {
+      const ridgeCrest = new THREE.Mesh(
+        new THREE.BoxGeometry(ridgeLen, 0.14, 0.12),
+        matGold
+      );
+      ridgeCrest.position.set(0, metrics.ridgePeakY + 0.22, 0);
+      roofGroup.add(ridgeCrest);
+    }
+  } else if (metrics.ridgeAxis === 'Z') {
+    const ridgeLen = metrics.ridgeHalfZ * 2 + 0.35;
+    const ridgeBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.22, ridgeLen, 8),
+      matTile
+    );
+    ridgeBeam.rotation.x = Math.PI / 2;
+    ridgeBeam.position.set(0, metrics.ridgePeakY + 0.06, 0);
+    roofGroup.add(ridgeBeam);
+
+    if (matGold) {
+      const ridgeCrest = new THREE.Mesh(
+        new THREE.BoxGeometry(0.12, 0.14, ridgeLen),
+        matGold
+      );
+      ridgeCrest.position.set(0, metrics.ridgePeakY + 0.22, 0);
+      roofGroup.add(ridgeCrest);
+    }
+  }
+
+  // Exact 4 corner hip ridges + outward-pointing upturned dragon-tail eaves
+  const corners = getRectangularRoofCorners(metrics);
+  const startVec = new THREE.Vector3();
+  const endVec = new THREE.Vector3();
+  const dirVec = new THREE.Vector3();
+
+  for (let i = 0; i < corners.length; i++) {
+    const corner = corners[i];
+    startVec.set(corner.ridgeAnchorX, metrics.ridgePeakY + 0.04, corner.ridgeAnchorZ);
+    endVec.set(corner.x, corner.y + 0.04, corner.z);
+    dirVec.subVectors(endVec, startVec);
+    const hipLen = dirVec.length();
+
+    if (hipLen > 0.1) {
+      const hipRidge = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.13, 0.19, hipLen, 6),
+        matTile
+      );
+      hipRidge.position.addVectors(startVec, endVec).multiplyScalar(0.5);
+      hipRidge.quaternion.setFromUnitVectors(ROOF_UP_AXIS, dirVec.normalize());
+      roofGroup.add(hipRidge);
+    }
+
+    // Symmetrical outward dragon eave horn aligned radially away from roof center
+    const outwardYaw = Math.atan2(corner.x, corner.z);
+    const eaveHolder = new THREE.Group();
+    eaveHolder.position.set(corner.x, corner.y + 0.05, corner.z);
+    eaveHolder.rotation.y = outwardYaw;
+
+    const eaveArc = new THREE.Mesh(
+      new THREE.TorusGeometry(0.55, 0.15, 6, 12, Math.PI * 0.7),
+      matTile
+    );
+    eaveArc.rotation.y = Math.PI / 2;
+    eaveArc.rotation.z = -Math.PI / 6;
+    eaveArc.position.set(0, 0.22, 0.18);
+    eaveHolder.add(eaveArc);
+
+    if (matGold) {
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.48, 6), matGold);
+      tip.position.set(0, 0.62, 0.42);
+      tip.rotation.x = Math.PI / 6;
+      eaveHolder.add(tip);
+    }
+
+    roofGroup.add(eaveHolder);
+  }
+
+  return roofGroup;
+}
 
 // Puffy Stylized Foliage Tree (Ghibli / Zelda Style)
 export function createStylizedPuffyTree(): THREE.Group {
@@ -35,24 +192,23 @@ export function createStylizedPuffyTree(): THREE.Group {
   return tree;
 }
 
-// Stylized Curved Tile Roof with Upturned Dragon Eaves
-export function createStylizedCurvedRoof(width: number, depth: number, matTile: THREE.Material): THREE.Group {
-  const roofGroup = new THREE.Group();
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(width * 0.7, depth * 0.4, 4), matTile);
-  roof.rotateY(Math.PI / 4);
-  roof.scale.set(1.0, 0.4, depth / width);
-  roof.castShadow = true;
-  roofGroup.add(roof);
-
-  // 4 Upturned Corner Eaves
-  const r = width * 0.46;
-  for (const a of [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4]) {
-    const finial = new THREE.Mesh(new THREE.TorusGeometry(0.65, 0.18, 6, 12, Math.PI * 0.75), matTile);
-    finial.position.set(Math.cos(a) * r, -depth * 0.08, Math.sin(a) * r * (depth / width));
-    finial.rotation.z = Math.PI / 4;
-    roofGroup.add(finial);
-  }
-  return roofGroup;
+// Stylized Curved Tile Roof with Upturned Dragon Eaves (Axis-Aligned Concave Hipped Geometry)
+export function createStylizedCurvedRoof(
+  width: number,
+  depth: number,
+  matTile: THREE.Material,
+  riseHeight?: number,
+  matTrim?: THREE.Material
+): THREE.Group {
+  const defaultRise = Math.max(1.8, Math.min(width, depth) * 0.34);
+  return buildAxisAlignedCurvedRoof(
+    width,
+    depth,
+    riseHeight ?? defaultRise,
+    matTile,
+    undefined,
+    matTrim
+  );
 }
 
 // Authentic Long Gallery / Corridor Roof with Horizontal Ridge, Sweeping Concave Eaves & Dragon Finials
@@ -249,52 +405,7 @@ export function createJadeCurvedRoof(
   matJadeTile: THREE.Material,
   matGold: THREE.Material
 ): THREE.Group {
-  const roofGroup = new THREE.Group();
-
-  // Main flared 4-sided pyramid roof
-  const mainRoof = new THREE.Mesh(new THREE.ConeGeometry(width * 0.72, height, 4), matJadeTile);
-  mainRoof.rotateY(Math.PI / 4);
-  mainRoof.scale.set(1.0, 1.0, depth / width);
-  mainRoof.position.set(0, height / 2, 0);
-  mainRoof.castShadow = true;
-  roofGroup.add(mainRoof);
-
-  // Eave border trim (mép ngói trích thủy)
-  const eaveTrim = new THREE.Mesh(new THREE.BoxGeometry(width * 0.98, 0.18, depth * 0.98), matJadeTile);
-  eaveTrim.position.set(0, 0.09, 0);
-  roofGroup.add(eaveTrim);
-
-  // 4 Upturned Dragon-Tail Corner Eaves (Đao cong ngói ngọc)
-  const r = width * 0.52;
-  for (const a of [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4]) {
-    const finial = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.22, 8, 16, Math.PI * 0.8), matJadeTile);
-    finial.position.set(Math.cos(a) * r, 0.35, Math.sin(a) * r * (depth / width));
-    finial.rotation.z = Math.PI / 3.5;
-    finial.rotation.y = a - Math.PI / 4;
-    roofGroup.add(finial);
-
-    // Golden tip accent on the eave horn
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.55, 6), matGold);
-    tip.position.set(Math.cos(a) * (r + 0.35), 0.85, Math.sin(a) * (r + 0.35) * (depth / width));
-    tip.rotation.z = -Math.PI / 4;
-    roofGroup.add(tip);
-  }
-
-  // 4 Hip Ridge Cappers (Bờ giải ngói ống)
-  for (let i = 0; i < 4; i++) {
-    const ridgeAngle = (i * Math.PI) / 2 + Math.PI / 4;
-    const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, width * 0.65, 6), matJadeTile);
-    ridge.position.set(
-      (Math.cos(ridgeAngle) * width) / 4,
-      height / 2,
-      (Math.sin(ridgeAngle) * depth) / 4
-    );
-    ridge.rotation.z = Math.PI / 4;
-    ridge.rotation.y = ridgeAngle;
-    roofGroup.add(ridge);
-  }
-
-  return roofGroup;
+  return buildAxisAlignedCurvedRoof(width, depth, height, matJadeTile, matGold);
 }
 
 // Bracket Corbel Ring (Hệ Đấu Củng Tam Cấp)

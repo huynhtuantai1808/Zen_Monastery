@@ -201,8 +201,8 @@ export function createBackCourtyardEnsemble(
   }
 
   // Mái ngói cong truyền thống Trai Đường tôn cao uy nghiêm (đỉnh mái > 10m)
-  const diningRoof = createStylizedCurvedRoof(24.5, 14.5, matRoofTile);
-  diningRoof.position.set(0, 7.6, 0);
+  const diningRoof = createStylizedCurvedRoof(24.5, 14.5, matRoofTile, 3.2, matWoodLim);
+  diningRoof.position.set(0, 7.88, 0);
   diningHallGroup.add(diningRoof);
 
   // Bàn thờ Giám Trai Bồ Tát tôn kính ở giữa tường Bắc
@@ -319,8 +319,8 @@ export function createBackCourtyardEnsemble(
     breezewayGroup.add(railBar);
   });
 
-  const breezeRoof = createStylizedCurvedRoof(6.2, 5.2, matRoofTile);
-  breezeRoof.position.set(0, 6.4, 0);
+  const breezeRoof = createStylizedCurvedRoof(6.2, 5.2, matRoofTile, 1.8, matWoodLim);
+  breezeRoof.position.set(0, 6.28, 0);
   breezewayGroup.add(breezeRoof);
 
   const breezeLight = new THREE.PointLight(0xfef08a, 0.5, 8.0);
@@ -504,8 +504,8 @@ export function createBackCourtyardEnsemble(
   }
 
   // Mái ngói đao cong cổ truyền che phủ nhà bếp (tôn cao Y = 7.0m, đỉnh mái >9.6m)
-  const kitchenRoof = createStylizedCurvedRoof(18.2, 13.0, matRoofTile);
-  kitchenRoof.position.set(0, 7.0, 0);
+  const kitchenRoof = createStylizedCurvedRoof(18.2, 13.0, matRoofTile, 3.4, matWoodLim);
+  kitchenRoof.position.set(0, 6.9, 0);
   kitchenGroup.add(kitchenRoof);
 
   // --- NỘI THẤT BÊN TRONG NHÀ BẾP (KITCHEN INTERIOR) ---
@@ -694,8 +694,8 @@ export function createBackCourtyardEnsemble(
   }
 
   // Mái che dốc lợp ngói
-  const woodShedRoof = createStylizedCurvedRoof(6.5, 6.5, matRoofTile);
-  woodShedRoof.position.set(0, 5.2, 0);
+  const woodShedRoof = createStylizedCurvedRoof(6.5, 6.5, matRoofTile, 2.0, matWoodLim);
+  woodShedRoof.position.set(0, 4.9, 0);
   woodShedGroup.add(woodShedRoof);
 
   // CÁC CHỒNG CỦI XẾP TẦNG NGĂN NẮP (STACKED LOGS)
@@ -1257,8 +1257,8 @@ function createHauDienAncestralHallStructure(
   }
 
   // 4. CURVED GLAZED TILED ROOF
-  const roof = createStylizedCurvedRoof(18.5, 7.8, matRoofTile);
-  roof.position.set(0, 5.4, 0);
+  const roof = createStylizedCurvedRoof(18.5, 7.8, matRoofTile, 2.75, matWoodLim);
+  roof.position.set(0, 5.45, 0);
   hauDienGroup.add(roof);
 
   // Ridge Ornaments: Flaming Jewel at center ridge
@@ -1266,14 +1266,14 @@ function createHauDienAncestralHallStructure(
     new THREE.CylinderGeometry(0.12, 0.28, 0.9, 8),
     matGoldGilt
   );
-  jewelCalabash.position.set(0, 8.2, 0);
+  jewelCalabash.position.set(0, 8.65, 0);
   hauDienGroup.add(jewelCalabash);
 
   const flamingDisc = new THREE.Mesh(
     new THREE.SphereGeometry(0.26, 8, 8),
     matGoldGilt
   );
-  flamingDisc.position.set(0, 8.7, 0);
+  flamingDisc.position.set(0, 9.15, 0);
   hauDienGroup.add(flamingDisc);
 
   // 5. INTERNAL PATRIARCH SANCTUARY (ĐIỆN THỜ TỔ SƯ BỒ ĐỀ ĐẠT MA)
