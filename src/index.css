@@ -268,3 +268,13 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: linear-gradient(180deg, #fb7185 0%, #a855f7 100%);
 }
+
+/* Hide scrollbars cleanly while keeping smooth drag/wheel horizontal scrolling */
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Play,
   Pause,
@@ -18,10 +18,20 @@ import {
   Volume2,
   Square,
   X,
+  LayoutGrid,
+  Minimize2,
+  Maximize2,
 } from 'lucide-react';
 import { soundEngine } from '../services/audioEngine';
 import { speakAbbotVoice, stopAbbotVoice } from '../services/monkVoiceService';
 import { useZenBridge, zenWorldBridge, type TempleZoneInfo } from './bridge/zenWorldBridge';
+import {
+  clampDockScrollLeft,
+  computeDockScrollEdges,
+  computeNextStepScrollLeft,
+  isHorizontalDragGesture,
+  type DockScrollEdges,
+} from './domain/zoneDockScroll';
 
 interface Zen3DOverlaysProps {
   onAddMerit: (amount: number, x: number, y: number, label?: string) => void;
@@ -73,6 +83,137 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
   );
   const [isSprintActive, setIsSprintActive] = useState<boolean>(false);
   const [feedKoiCooldown, setFeedKoiCooldown] = useState<number>(0);
+
+  // Responsive & Drag-Scrollable 14-Zones Dock state
+  const [isZonesGridOpen, setIsZonesGridOpen] = useState<boolean>(false);
+  const [isZonesDockCompact, setIsZonesDockCompact] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
+  const [scrollEdges, setScrollEdges] = useState<DockScrollEdges>({
+    canScrollLeft: false,
+    canScrollRight: false,
+    maxScroll: 0,
+  });
+  const zoneTrackRef = useRef<HTMLDivElement | null>(null);
+  const suppressZoneClickRef = useRef<boolean>(false);
+  const dragStateRef = useRef<{
+    active: boolean;
+    startX: number;
+    startScrollLeft: number;
+    dragged: boolean;
+  }>({
+    active: false,
+    startX: 0,
+    startScrollLeft: 0,
+    dragged: false,
+  });
+
+  const syncZoneScrollEdges = useCallback(() => {
+    const track = zoneTrackRef.current;
+    if (!track) {
+      setScrollEdges((prev) =>
+        !prev.canScrollLeft && !prev.canScrollRight && prev.maxScroll === 0
+          ? prev
+          : { canScrollLeft: false, canScrollRight: false, maxScroll: 0 }
+      );
+      return;
+    }
+    const next = computeDockScrollEdges(track.scrollLeft, track.scrollWidth, track.clientWidth);
+    setScrollEdges((prev) =>
+      prev.canScrollLeft === next.canScrollLeft &&
+        prev.canScrollRight === next.canScrollRight &&
+        prev.maxScroll === next.maxScroll
+        ? prev
+        : next
+    );
+  }, []);
+
+  useEffect(() => {
+    syncZoneScrollEdges();
+    window.addEventListener('resize', syncZoneScrollEdges);
+    return () => window.removeEventListener('resize', syncZoneScrollEdges);
+  }, [syncZoneScrollEdges, isZonesDockCompact, templeZones.length]);
+
+  useEffect(() => {
+    if (isZonesDockCompact || !currentZone?.id || !zoneTrackRef.current) return;
+    const activeBtn = zoneTrackRef.current.querySelector<HTMLElement>(
+      `[data-zone-id="${currentZone.id}"]`
+    );
+    activeBtn?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }, [currentZone?.id, isZonesDockCompact]);
+
+  const handleStepZoneTrack = (direction: -1 | 1) => {
+    const track = zoneTrackRef.current;
+    if (!track) return;
+    const stepPx = Math.max(180, Math.floor(track.clientWidth * 0.55));
+    const targetLeft = computeNextStepScrollLeft(
+      track.scrollLeft,
+      direction,
+      stepPx,
+      track.scrollWidth,
+      track.clientWidth
+    );
+    track.scrollTo({ left: targetLeft, behavior: 'smooth' });
+  };
+
+  const handleTrackPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const track = zoneTrackRef.current;
+    if (!track) return;
+    dragStateRef.current = {
+      active: true,
+      startX: e.clientX,
+      startScrollLeft: track.scrollLeft,
+      dragged: false,
+    };
+    suppressZoneClickRef.current = false;
+  };
+
+  const handleTrackPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragStateRef.current;
+    const track = zoneTrackRef.current;
+    if (!drag.active || !track) return;
+    const dx = e.clientX - drag.startX;
+    if (!drag.dragged && isHorizontalDragGesture(dx)) {
+      drag.dragged = true;
+      suppressZoneClickRef.current = true;
+    }
+    if (drag.dragged) {
+      track.scrollLeft = clampDockScrollLeft(
+        drag.startScrollLeft - dx,
+        track.scrollWidth,
+        track.clientWidth
+      );
+      syncZoneScrollEdges();
+    }
+  };
+
+  const finishTrackDrag = () => {
+    if (!dragStateRef.current.active) return;
+    const hadDragged = dragStateRef.current.dragged;
+    dragStateRef.current.active = false;
+    dragStateRef.current.dragged = false;
+    if (hadDragged) {
+      requestAnimationFrame(() => {
+        suppressZoneClickRef.current = false;
+      });
+    } else {
+      suppressZoneClickRef.current = false;
+    }
+  };
+
+  const handleTrackWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const track = zoneTrackRef.current;
+    if (!track || track.scrollWidth <= track.clientWidth) return;
+    if (Math.abs(e.deltaY) >= Math.abs(e.deltaX) && e.deltaY !== 0) {
+      track.scrollLeft = clampDockScrollLeft(
+        track.scrollLeft + e.deltaY,
+        track.scrollWidth,
+        track.clientWidth
+      );
+      syncZoneScrollEdges();
+    }
+  };
 
   useEffect(() => {
     if (feedKoiCooldown > 0) {
@@ -264,8 +405,8 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
             }}
             disabled={feedKoiCooldown > 0}
             className={`px-3 py-1.5 rounded-xl text-xs font-serif font-bold transition flex items-center gap-1.5 cursor-pointer shadow-lg ${feedKoiCooldown > 0
-                ? 'bg-stone-700/60 text-stone-400 cursor-not-allowed'
-                : 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white shadow-amber-500/30 active:scale-95'
+              ? 'bg-stone-700/60 text-stone-400 cursor-not-allowed'
+              : 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white shadow-amber-500/30 active:scale-95'
               }`}
             title="Rải mồi nuôi dưỡng đàn cá Koi (Hồi chiêu 3s)"
           >
@@ -903,44 +1044,176 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
         </button>
       </div>
 
-      {/* BOTTOM DOCK: 14 ARCHITECTURAL ZONES DOCK */}
-      <div className="absolute bottom-3 left-3 right-3 sm:left-6 sm:right-6 z-20 pointer-events-auto">
-        <div className="anime-glass-panel border border-pink-400/40 p-2 sm:p-2.5 rounded-[24px] shadow-2xl flex items-center justify-between gap-2 overflow-x-auto scrollbar-none">
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <span className="text-xs font-heading font-black text-pink-300 px-2 flex items-center gap-1.5 shrink-0 hidden md:flex">
-              <Footprints className="w-4 h-4 text-pink-400" />
-              <span>14 Cảnh Chùa:</span>
-            </span>
-
-            {templeZones.map((zone, idx) => {
-              const isHere = currentZone?.id === zone.id;
-              return (
-                <button
-                  key={zone.id}
-                  onClick={() => zenWorldBridge.commands.navigateToZone(zone)}
-                  title={`${zone.name} (${zone.subtitle})`}
-                  className={`px-3 py-1.5 rounded-xl font-heading text-xs flex items-center gap-1.5 shrink-0 transition-all cursor-pointer ${isHere
-                    ? 'bg-gradient-to-r from-pink-500 to-purple-600 text-white font-black shadow-[0_0_15px_rgba(244,114,182,0.6)] border border-white/50 scale-105'
-                    : 'bg-purple-950/40 hover:bg-purple-900/50 border border-pink-400/20 text-purple-200 hover:text-white'
-                    }`}
-                >
-                  <span>{zone.icon}</span>
-                  <span className="text-[11px] font-bold hidden sm:inline">{zone.name.split('.')[1] || zone.name}</span>
-                  {idx < templeZones.length - 1 && (
-                    <ChevronRight className="w-3 h-3 text-purple-400/40 hidden xl:inline" />
-                  )}
-                </button>
-              );
-            })}
+      {/* BOTTOM DOCK: RESPONSIVE & DRAG-SCROLLABLE 14 ARCHITECTURAL ZONES DOCK (T024) */}
+      <div className="absolute bottom-3 left-2 right-2 sm:left-6 sm:right-6 z-20 pointer-events-auto">
+        {/* Expanded 14-Zones Grid Drawer for Small Screens & Quick Overview */}
+        {isZonesGridOpen && (
+          <div className="mb-2 anime-glass-panel border border-pink-400/50 p-3 rounded-2xl sm:rounded-3xl shadow-2xl max-h-[48vh] overflow-y-auto animate-fade-in">
+            <div className="flex items-center justify-between gap-2 pb-2 mb-2.5 border-b border-pink-400/20">
+              <span className="text-xs font-heading font-black text-pink-200 flex items-center gap-1.5">
+                <Footprints className="w-4 h-4 text-pink-400" />
+                <span>Chọn nhanh 14 Cảnh Chùa</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsZonesGridOpen(false)}
+                className="p-1 rounded-lg text-purple-300 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                title="Đóng danh sách cảnh"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-1.5 sm:gap-2">
+              {templeZones.map((zone) => {
+                const isHere = currentZone?.id === zone.id;
+                const shortName = zone.name.split('.')[1]?.trim() || zone.name;
+                return (
+                  <button
+                    key={zone.id}
+                    type="button"
+                    onClick={() => {
+                      zenWorldBridge.commands.navigateToZone(zone);
+                      setIsZonesGridOpen(false);
+                    }}
+                    title={`${zone.name} (${zone.subtitle})`}
+                    className={`px-2.5 py-2 rounded-xl font-heading text-xs flex items-center gap-1.5 text-left transition cursor-pointer ${isHere
+                        ? 'bg-gradient-to-r from-pink-500 to-purple-600 text-white font-black border border-white/50 shadow-md'
+                        : 'bg-purple-950/60 hover:bg-purple-900/70 border border-pink-400/20 text-purple-100'
+                      }`}
+                  >
+                    <span className="shrink-0">{zone.icon}</span>
+                    <span className="text-[11px] font-bold truncate">{shortName}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
+        )}
 
-          {/* Day / Night Atmosphere Toggle */}
+        <div className="anime-glass-panel border border-pink-400/40 p-1.5 sm:p-2 rounded-2xl sm:rounded-[24px] shadow-2xl flex items-center gap-1.5 sm:gap-2">
+          {/* Pinned Left Label + Expand 14-Scenes Grid Toggle */}
           <button
+            type="button"
+            onClick={() => setIsZonesGridOpen((prev) => !prev)}
+            title="Mở bảng chọn toàn bộ 14 Cảnh Chùa (tiện cho màn hình nhỏ)"
+            className={`px-2.5 py-1.5 rounded-xl font-heading text-xs font-black flex items-center gap-1.5 shrink-0 transition cursor-pointer border ${isZonesGridOpen
+                ? 'bg-pink-500/35 border-pink-300 text-white'
+                : 'bg-purple-950/70 hover:bg-purple-900/70 border-pink-400/30 text-pink-200'
+              }`}
+          >
+            <LayoutGrid className="w-3.5 h-3.5 text-pink-300" />
+            <span className="hidden md:inline">14 Cảnh Chùa</span>
+            <span className="md:hidden">14 Cảnh</span>
+          </button>
+
+          {isZonesDockCompact ? (
+            /* Compact Pill Mode for Small Screens */
+            <button
+              type="button"
+              onClick={() => setIsZonesGridOpen((prev) => !prev)}
+              className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-purple-950/50 hover:bg-purple-900/60 border border-pink-400/25 text-purple-100 text-xs font-heading flex items-center justify-between gap-2 cursor-pointer"
+              title="Nhấn để chuyển cảnh nhanh"
+            >
+              <span className="flex items-center gap-1.5 truncate">
+                <span>{currentZone?.icon || '⛩️'}</span>
+                <span className="font-bold truncate">
+                  {currentZone?.name.split('.')[1]?.trim() || currentZone?.name || 'Cổng Tam Quan'}
+                </span>
+              </span>
+              <ChevronUp
+                className={`w-3.5 h-3.5 text-pink-300 shrink-0 transition-transform ${isZonesGridOpen ? 'rotate-180' : ''
+                  }`}
+              />
+            </button>
+          ) : (
+            /* Drag-Scrollable Horizontal Strip with Left/Right Arrow Controls */
+            <div className="flex-1 min-w-0 flex items-center gap-1">
+              {scrollEdges.canScrollLeft && (
+                <button
+                  type="button"
+                  onClick={() => handleStepZoneTrack(-1)}
+                  title="Kéo / cuộn sang trái"
+                  aria-label="Cuộn danh sách cảnh sang trái"
+                  className="p-1.5 rounded-xl bg-purple-950/80 hover:bg-pink-500/30 border border-pink-400/30 text-pink-200 shrink-0 cursor-pointer transition"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+              )}
+
+              <div
+                ref={zoneTrackRef}
+                onScroll={syncZoneScrollEdges}
+                onPointerDown={handleTrackPointerDown}
+                onPointerMove={handleTrackPointerMove}
+                onPointerUp={finishTrackDrag}
+                onPointerCancel={finishTrackDrag}
+                onPointerLeave={finishTrackDrag}
+                onWheel={handleTrackWheel}
+                onClickCapture={(e) => {
+                  if (suppressZoneClickRef.current) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }
+                }}
+                className="flex-1 min-w-0 flex items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-none select-none cursor-grab active:cursor-grabbing touch-pan-x py-0.5 px-0.5"
+                title="Kéo qua lại hoặc cuộn chuột để xem đủ 14 Cảnh Chùa"
+              >
+                {templeZones.map((zone, idx) => {
+                  const isHere = currentZone?.id === zone.id;
+                  const shortName = zone.name.split('.')[1]?.trim() || zone.name;
+                  return (
+                    <button
+                      key={zone.id}
+                      type="button"
+                      data-zone-id={zone.id}
+                      onClick={() => zenWorldBridge.commands.navigateToZone(zone)}
+                      title={`${zone.name} (${zone.subtitle})`}
+                      className={`px-2.5 sm:px-3 py-1.5 rounded-xl font-heading text-xs flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-all cursor-pointer ${isHere
+                          ? 'bg-gradient-to-r from-pink-500 to-purple-600 text-white font-black shadow-[0_0_14px_rgba(244,114,182,0.55)] border border-white/50'
+                          : 'bg-purple-950/45 hover:bg-purple-900/55 border border-pink-400/20 text-purple-200 hover:text-white'
+                        }`}
+                    >
+                      <span>{zone.icon}</span>
+                      <span className="text-[11px] font-bold">{shortName}</span>
+                      {idx < templeZones.length - 1 && (
+                        <ChevronRight className="w-3 h-3 text-purple-400/40 hidden 2xl:inline" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {scrollEdges.canScrollRight && (
+                <button
+                  type="button"
+                  onClick={() => handleStepZoneTrack(1)}
+                  title="Kéo / cuộn sang phải"
+                  aria-label="Cuộn danh sách cảnh sang phải"
+                  className="p-1.5 rounded-xl bg-purple-950/80 hover:bg-pink-500/30 border border-pink-400/30 text-pink-200 shrink-0 cursor-pointer transition"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Pinned Right Controls: Compact Switch + Day/Night Toggle */}
+          <button
+            type="button"
+            onClick={() => setIsZonesDockCompact((prev) => !prev)}
+            title={isZonesDockCompact ? 'Mở rộng dải 14 cảnh cuộn ngang' : 'Thu gọn thanh cảnh cho màn hình nhỏ'}
+            className="p-2 rounded-xl bg-purple-950/60 hover:bg-white/10 text-purple-200 hover:text-white border border-pink-400/25 shrink-0 cursor-pointer transition"
+          >
+            {isZonesDockCompact ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
+          </button>
+
+          <button
+            type="button"
             onClick={onToggleNightMode}
             title="Bật/Tắt chế độ Ánh Sáng Đèn Lồng Ban Đêm"
-            className={`p-2.5 rounded-xl text-xs font-heading font-bold transition cursor-pointer border shrink-0 ${isNightMode
-              ? 'bg-gradient-to-r from-amber-400 to-orange-500 text-purple-950 border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.5)]'
-              : 'text-purple-200 hover:bg-white/10 border-pink-400/30'
+            className={`p-2 sm:p-2.5 rounded-xl text-xs font-heading font-bold transition cursor-pointer border shrink-0 ${isNightMode
+                ? 'bg-gradient-to-r from-amber-400 to-orange-500 text-purple-950 border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.5)]'
+                : 'text-purple-200 hover:bg-white/10 border-pink-400/30'
               }`}
           >
             {isNightMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
