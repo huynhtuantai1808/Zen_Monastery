@@ -213,18 +213,20 @@ export const MONASTERY_OBSTACLES: MonasteryObstacle[] = [
   // East wall boundaries leaving central portal open (Z in [4.5, 21.5]) into Zone 9 Tàng Kinh Các
   { type: 'box', minX: 20.8, maxX: 22.5, minZ: -3.5, maxZ: 4.5, name: 'East Corridor Wall North' },
   { type: 'box', minX: 20.8, maxX: 22.5, minZ: 21.5, maxZ: 30.5, name: 'East Corridor Wall South' },
-  // Outer row of timber pillars along the courtyard
-  { type: 'circle', x: 15.2, z: -2.0, r: 0.45, name: 'Corridor Pillar 1' },
-  { type: 'circle', x: 15.2, z: 4.5, r: 0.45, name: 'Corridor Pillar 2' },
-  { type: 'circle', x: 15.2, z: 11.0, r: 0.45, name: 'Corridor Pillar 3' },
-  { type: 'circle', x: 15.2, z: 17.5, r: 0.45, name: 'Corridor Pillar 4' },
-  { type: 'circle', x: 15.2, z: 24.0, r: 0.45, name: 'Corridor Pillar 5' },
-  // Inner row of timber pillars
-  { type: 'circle', x: 19.8, z: -2.0, r: 0.45, name: 'Corridor In-Pillar 1' },
-  { type: 'circle', x: 19.8, z: 4.5, r: 0.45, name: 'Corridor In-Pillar 2' },
-  { type: 'circle', x: 19.8, z: 11.0, r: 0.45, name: 'Corridor In-Pillar 3' },
-  { type: 'circle', x: 19.8, z: 17.5, r: 0.45, name: 'Corridor In-Pillar 4' },
-  { type: 'circle', x: 19.8, z: 24.0, r: 0.45, name: 'Corridor In-Pillar 5' },
+  // Outer row of timber pillars along the courtyard (aligned with Zen3DWorld.tsx corrColZ at X = 15.4)
+  { type: 'circle', x: 15.4, z: -1.0, r: 0.44, name: 'Corridor Pillar 1' },
+  { type: 'circle', x: 15.4, z: 4.5, r: 0.44, name: 'Corridor Pillar 2' },
+  { type: 'circle', x: 15.4, z: 10.0, r: 0.44, name: 'Corridor Pillar 3' },
+  { type: 'circle', x: 15.4, z: 15.5, r: 0.44, name: 'Corridor Pillar 4' },
+  { type: 'circle', x: 15.4, z: 21.0, r: 0.44, name: 'Corridor Pillar 5' },
+  { type: 'circle', x: 15.4, z: 26.5, r: 0.44, name: 'Corridor Pillar 6' },
+  // Inner row of timber pillars (aligned with Zen3DWorld.tsx corrColZ at X = 20.6)
+  { type: 'circle', x: 20.6, z: -1.0, r: 0.44, name: 'Corridor In-Pillar 1' },
+  { type: 'circle', x: 20.6, z: 4.5, r: 0.44, name: 'Corridor In-Pillar 2' },
+  { type: 'circle', x: 20.6, z: 10.0, r: 0.44, name: 'Corridor In-Pillar 3' },
+  { type: 'circle', x: 20.6, z: 15.5, r: 0.44, name: 'Corridor In-Pillar 4' },
+  { type: 'circle', x: 20.6, z: 21.0, r: 0.44, name: 'Corridor In-Pillar 5' },
+  { type: 'circle', x: 20.6, z: 26.5, r: 0.44, name: 'Corridor In-Pillar 6' },
 
   // 7. Đại Hùng Bảo Điện (Zone 7 Main Sanctuary Complex centered at 0, 0, -16)
   // 7.1. Bệ đá tiền điện & 3 Lối bậc tam cấp (Center [-2.4, 2.4], Left [-10.4, -7.2], Right [7.2, 10.4])
@@ -286,17 +288,27 @@ export const MONASTERY_OBSTACLES: MonasteryObstacle[] = [
   { type: 'circle', x: -18.5, z: 1.5, r: 0.65, name: 'Tea Pavilion Pine Bonsai' },
 
   // 9. Tàng Kinh Các (Zone 9 Scripture Library centered at 28.5, 13.0)
-  // Outer walls & portal posts (leaving West portal Z in [8.5, 17.5] open to East Corridor)
+  // Outer walls & portal posts (leaving West portal Z in [8.6, 17.4] cleanly unobstructed to East Corridor)
   { type: 'box', minX: 21.5, maxX: 35.7, minZ: 3.8, maxZ: 4.8, name: 'Library North Wall' },
   { type: 'box', minX: 21.5, maxX: 35.7, minZ: 21.2, maxZ: 22.2, name: 'Library South Wall' },
   { type: 'box', minX: 34.8, maxX: 35.8, minZ: 3.8, maxZ: 22.2, name: 'Library East Wall' },
   { type: 'box', minX: 21.3, maxX: 22.1, minZ: 3.8, maxZ: 8.6, name: 'Library West Wing North' },
   { type: 'box', minX: 21.3, maxX: 22.1, minZ: 17.4, maxZ: 22.2, name: 'Library West Wing South' },
+  // Structural Lim Wood Columns & West Portal Stone Lanterns (center doorway Z = 13.0 stays clear)
+  { type: 'circle', x: 22.5, z: 5.0, r: 0.48, name: 'Library Pillar NW' },
+  { type: 'circle', x: 22.5, z: 8.5, r: 0.48, name: 'Library Pillar Portal N' },
+  { type: 'circle', x: 22.5, z: 17.5, r: 0.48, name: 'Library Pillar Portal S' },
+  { type: 'circle', x: 22.5, z: 21.0, r: 0.48, name: 'Library Pillar SW' },
+  { type: 'circle', x: 34.5, z: 5.0, r: 0.48, name: 'Library Pillar NE' },
+  { type: 'circle', x: 34.5, z: 13.0, r: 0.48, name: 'Library Pillar EC' },
+  { type: 'circle', x: 34.5, z: 21.0, r: 0.48, name: 'Library Pillar SE' },
+  { type: 'circle', x: 22.9, z: 10.2, r: 0.38, name: 'Library Entrance Lantern N' },
+  { type: 'circle', x: 22.9, z: 15.8, r: 0.38, name: 'Library Entrance Lantern S' },
   // 4-tier Lim Wood Sutra Bookshelves & Central Low Sutra Reading Desk
-  { type: 'box', minX: 33.1, maxX: 34.3, minZ: 7.5, maxZ: 18.5, name: 'Scripture Bookshelf East' },
-  { type: 'box', minX: 25.4, maxX: 32.6, minZ: 5.0, maxZ: 6.2, name: 'Scripture Bookshelf North' },
-  { type: 'box', minX: 25.4, maxX: 32.6, minZ: 19.8, maxZ: 21.0, name: 'Scripture Bookshelf South' },
-  { type: 'box', minX: 27.4, maxX: 28.6, minZ: 11.7, maxZ: 14.3, name: 'Sutra Reading Desk' },
+  { type: 'box', minX: 33.2, maxX: 34.2, minZ: 7.4, maxZ: 18.6, name: 'Scripture Bookshelf East' },
+  { type: 'box', minX: 25.3, maxX: 32.7, minZ: 5.1, maxZ: 6.1, name: 'Scripture Bookshelf North' },
+  { type: 'box', minX: 25.3, maxX: 32.7, minZ: 19.9, maxZ: 20.9, name: 'Scripture Bookshelf South' },
+  { type: 'box', minX: 27.45, maxX: 28.55, minZ: 11.75, maxZ: 14.25, name: 'Sutra Reading Desk' },
 
   // 9.5. Đường Bậc Đá Sơn Tự & Đài Vọng Tháp (Zone 7 Mountain Stone Stairs at X in [25.4, 36.2], Z in [-7.6, +1.5])
   // Cặp Trụ Biểu Nhị Trụ Đá đón khách lối Nam (Z = +0.8, chừa thông thủy lối lên X in [27.05, 31.95])
@@ -566,9 +578,9 @@ export function resolveMonkCollision(
  * across all multi-tier podiums, grand staircases, indoor halls, pavilions, and bridges.
  */
 export function getTerrainFloorElevation(x: number, z: number, currentY: number = 0.42): number {
-  // 0. Dãy Hành Lang Cột Gỗ Lim (Zone 6 Corridor: X in [14.6, 21.4], Z in [-3.5, 30.0])
-  if (x >= 14.6 && x <= 21.4 && z >= -3.5 && z <= 30.0) {
-    return 0.58;
+  // 0. Dãy Hành Lang Cột Gỗ Lim (Zone 6 Corridor: X in [14.6, 21.4], Z in [-4.2, 30.2] - Top Y = 0.60m)
+  if (x >= 14.6 && x <= 21.4 && z >= -4.2 && z <= 30.2) {
+    return 0.6;
   }
 
   // 1. Đại Hùng Bảo Điện (Zone 7 Main Sanctuary Complex)
@@ -649,9 +661,12 @@ export function getTerrainFloorElevation(x: number, z: number, currentY: number 
     return 0.49;
   }
 
-  // 6. Tàng Kinh Các (Zone 9 Library at 28.5, 13)
-  if (x >= 21.4 && x <= 35.8 && z >= 3.5 && z <= 22.5) {
-    return 0.58;
+  // 6. Tàng Kinh Các (Zone 9 Library at 28.5, 13 - Wood floor 0.60m, center meditation carpet 0.62m)
+  if (x >= 21.4 && x <= 35.8 && z >= 3.8 && z <= 22.2) {
+    if (x >= 24.5 && x <= 31.3 && z >= 7.3 && z <= 18.7) {
+      return 0.62;
+    }
+    return 0.6;
   }
 
   // 6.2. Đường Bậc Đá Sơn Tự & Đài Vọng Tháp (Zone 7 Mountain Stone Stairs)
@@ -874,13 +889,13 @@ export const TEMPLE_ZONES: TempleZoneInfo[] = [
     dimensions: '14 × 18 m',
     icon: '📜',
     desc: 'Tàng Kinh Các lưu giữ kinh điển, giá sách chạm trần, nghiên mực, đèn hoa sen và bàn đọc kinh thiền.',
-    pos: { x: 26.5, y: 0.58, z: 13.0 },
+    pos: { x: 25.5, y: 0.62, z: 13.0 },
     actionKey: 'LIBRARY',
     camera: { yaw: 1.35, pitch: -0.05, dist: 6.5, mode: 'THIRD_PERSON' },
     facingAngle: Math.PI / 2,
     tourAction: 'STAND',
     tourSound: 'chime',
-    navWaypoints: [{ x: 17.5, z: 13 }, { x: 21.8, z: 13 }, { x: 26.5, z: 13 }],
+    navWaypoints: [{ x: 17.5, z: 13 }, { x: 22.5, z: 13 }, { x: 25.5, z: 13 }],
   },
   {
     id: 'corridor',
@@ -889,7 +904,7 @@ export const TEMPLE_ZONES: TempleZoneInfo[] = [
     dimensions: '34 × 7 m',
     icon: '🏮',
     desc: 'Dãy hành lang cột gỗ lim cao thoáng với hệ vì kèo chạm trổ, mái ngói lưu ly men ngọc uốn lượn và hàng đèn lồng đỏ ấm áp.',
-    pos: { x: 17.5, y: 0.58, z: 14.0 },
+    pos: { x: 17.5, y: 0.6, z: 14.0 },
     actionKey: 'CORRIDOR',
     camera: { yaw: 0, pitch: -0.08, dist: 6.5, mode: 'THIRD_PERSON' },
     facingAngle: Math.PI,

@@ -372,13 +372,13 @@ export const NAV_NODES: Record<string, NavNode> = {
   },
   library_front: {
     id: 'library_front',
-    x: 20.4,
+    x: 22.0,
     z: 13,
     neighbors: ['east_corridor_mid', 'library_desk'],
   },
   library_desk: {
     id: 'library_desk',
-    x: 26.5,
+    x: 25.5,
     z: 13,
     neighbors: ['library_front'],
   },

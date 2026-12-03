@@ -93,6 +93,12 @@ const SutraReaderModal = lazy(() =>
   import('../components/SutraReaderModal').then((m) => ({ default: m.SutraReaderModal }))
 );
 import { findSmartPath, hasLineOfSight, clampNavTargetToWalkable } from './world/navigation';
+import {
+  resolveCharacterAnimationState,
+  resolveSeatedPoseTransform,
+  advanceCorridorPatrolStep,
+  type CharacterAnimationActionName,
+} from './domain/characterAnimationState';
 import { RemotePlayerPool } from './world/npcs/remotePlayerPool';
 import { communitySessionService } from '../community/application/CommunitySessionService';
 import { useCommunityStore } from '../community/infrastructure/useCommunityStore';
@@ -253,9 +259,12 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     incenseBow?: THREE.AnimationAction;
     meditationBow?: THREE.AnimationAction;
   }>({});
-  const currentActionRef = useRef<string>('idle');
+  const currentActionRef = useRef<CharacterAnimationActionName>('idle');
+  const walkHoldRemainingRef = useRef<number>(0);
+  const chibiLoadSeqRef = useRef<number>(0);
   const chibiModelLoadedRef = useRef<boolean>(false);
   const chibiModelRef = useRef<THREE.Group | null>(null);
+  const libraryCushionsRef = useRef<Array<{ x: number; y: number; z: number }>>([]);
 
   // Vầng Hào Quang Phước Báu (Buddhist Merit Halo)
   const meritHaloGroupRef = useRef<THREE.Group | null>(null);
@@ -391,9 +400,14 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     legR: THREE.Group;
     beads: THREE.Group;
   } | null>(null);
-  const walkingMonkStateRef = useRef({
+  const walkingMonkStateRef = useRef<{
+    direction: 1 | -1;
+    walkCycle: number;
+    yaw: number;
+  }>({
     direction: 1,
     walkCycle: 0,
+    yaw: 0,
   });
 
   // Monastery Labor NPCs in Back Courtyard (6 Chú Tiểu & Phật Tử Lao Tác Hậu Viện)
@@ -838,14 +852,19 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
   const handleOpenSutraReader = useCallback(() => {
     clearTargetPos();
     isWalkingStateRef.current = false;
+    walkHoldRemainingRef.current = 0;
+    currentVelocityRef.current.x = 0;
+    currentVelocityRef.current.z = 0;
     playerPosRef.current.x = 26.5;
+    playerPosRef.current.y = 0.72;
     playerPosRef.current.z = 13.0;
+    playerRotationRef.current = Math.PI / 2;
     if (monkGroupRef.current) {
-      monkGroupRef.current.position.set(26.5, 0.67, 13.0);
+      monkGroupRef.current.position.set(26.5, 0.72, 13.0);
       monkGroupRef.current.rotation.set(0, Math.PI / 2, 0);
     }
-    monkPoseRef.current = 'INCENSE_BOW';
-    useZenBridge.getState().setMonkPose('INCENSE_BOW');
+    monkPoseRef.current = 'SIT_EDGE';
+    useZenBridge.getState().setMonkPose('SIT_EDGE');
     isSutraReaderOpenRef.current = true;
     setIsSutraReaderOpen(true);
     soundEngine.playWoodenFish();
@@ -1177,26 +1196,26 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     }
   }, []);
 
-  // Tải / Tải lại mô hình 3D Chibi khi diện mạo thay đổi
-  useEffect(() => {
-    if (!monkGroupRef.current) return;
-    let cancelled = false;
+  const attachChibiCharacter = useCallback((targetCharacter: CharacterAppearance, targetGroup: THREE.Group) => {
+    const loadSeq = ++chibiLoadSeqRef.current;
 
-    loadChibiCharacter(character).then((rig) => {
-      if (cancelled) return;
+    loadChibiCharacter(targetCharacter).then((rig) => {
+      if (loadSeq !== chibiLoadSeqRef.current || monkGroupRef.current !== targetGroup) {
+        return;
+      }
       charMixerRef.current = rig.mixer;
       charActionsRef.current = rig.actions;
       chibiIncenseBundleRef.current = rig.incenseBundle || null;
       meritHaloGroupRef.current = rig.meritHaloGroup || null;
       updateMeritHaloRef.current = rig.updateMeritHalo || null;
       rig.updateMeritHalo?.(useGameStore.getState().stats.congDuc, propsRef.current.level);
-      rig.actions.idle.play();
+      rig.actions.idle.stopFading().reset().play();
       currentActionRef.current = 'idle';
+      walkHoldRemainingRef.current = 0;
 
-
-      // Remove previous realistic model if any & dispose resources
+      // Remove previous model if any & dispose resources safely
       if (chibiModelRef.current) {
-        monkGroupRef.current?.remove(chibiModelRef.current);
+        targetGroup.remove(chibiModelRef.current);
         chibiModelRef.current.traverse((child) => {
           if ((child as THREE.Mesh).isMesh) {
             const mesh = child as THREE.Mesh;
@@ -1210,16 +1229,23 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         });
       }
       chibiModelRef.current = rig.modelGroup;
-      monkGroupRef.current?.add(rig.modelGroup);
+      targetGroup.add(rig.modelGroup);
       chibiModelLoadedRef.current = true;
     }).catch((err) => {
       console.warn('Chibi load error:', err);
     });
+  }, []);
+
+  // Tải lại mô hình 3D Chibi khi diện mạo thay đổi (sau khi mount đã tạo monkGroup)
+  useEffect(() => {
+    if (!monkGroupRef.current) return;
+    attachChibiCharacter(character, monkGroupRef.current);
 
     return () => {
-      cancelled = true;
+      chibiLoadSeqRef.current += 1;
     };
   }, [
+    attachChibiCharacter,
     character.gender,
     character.robeColor,
     character.hairStyle,
@@ -2060,10 +2086,11 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     libFloor.receiveShadow = true;
     libGroup.add(libFloor);
 
-    // Stately Lim Wood Columns
+    // Stately Lim Wood Columns (center doorway Z = 0 -> World Z = 13.0 kept unobstructed; framed by portal columns at Z = ±4.5)
     const libColPositions = [
       [-6.0, -8.0], [6.0, -8.0],
-      [-6.0, 0], [6.0, 0],
+      [-6.0, -4.5], [-6.0, 4.5],
+      [6.0, 0],
       [-6.0, 8.0], [6.0, 8.0],
     ];
     libColPositions.forEach(([cx, cz]) => {
@@ -2077,30 +2104,44 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       libGroup.add(col);
     });
 
-    // Wooden Lattice Walls on East, North, and South sides (West side open to Corridor)
-    // North Wall
-    const wallN = new THREE.Mesh(new THREE.BoxGeometry(13.6, 5.2, 0.25), matWoodWarm);
-    wallN.position.set(0, 3.2, -8.8);
+    // Wooden Walls & Upper Clerestory Timber Frieze sealing up to Roof Eaves (Y = 8.2m)
+    const wallN = new THREE.Mesh(new THREE.BoxGeometry(13.6, 6.2, 0.25), matWoodWarm);
+    wallN.position.set(0, 3.7, -8.8);
     libGroup.add(wallN);
 
-    // South Wall
-    const wallS = new THREE.Mesh(new THREE.BoxGeometry(13.6, 5.2, 0.25), matWoodWarm);
-    wallS.position.set(0, 3.2, 8.8);
+    const wallS = new THREE.Mesh(new THREE.BoxGeometry(13.6, 6.2, 0.25), matWoodWarm);
+    wallS.position.set(0, 3.7, 8.8);
     libGroup.add(wallS);
 
-    // East Wall
-    const wallE = new THREE.Mesh(new THREE.BoxGeometry(0.25, 5.2, 17.6), matWoodWarm);
-    wallE.position.set(6.8, 3.2, 0);
+    const wallE = new THREE.Mesh(new THREE.BoxGeometry(0.25, 6.2, 17.6), matWoodWarm);
+    wallE.position.set(6.8, 3.7, 0);
     libGroup.add(wallE);
+
+    // Upper frieze lintel bands closing the 2.4m perimeter gap cleanly below libRoof
+    const friezeN = new THREE.Mesh(new THREE.BoxGeometry(13.8, 1.35, 0.34), matDarkTimber);
+    friezeN.position.set(0, 7.48, -8.8);
+    libGroup.add(friezeN);
+
+    const friezeS = new THREE.Mesh(new THREE.BoxGeometry(13.8, 1.35, 0.34), matDarkTimber);
+    friezeS.position.set(0, 7.48, 8.8);
+    libGroup.add(friezeS);
+
+    const friezeE = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.35, 17.8), matDarkTimber);
+    friezeE.position.set(6.8, 7.48, 0);
+    libGroup.add(friezeE);
+
+    const friezeW = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.35, 17.8), matDarkTimber);
+    friezeW.position.set(-6.8, 7.48, 0);
+    libGroup.add(friezeW);
 
     // West Side (facing corridor): Arch portal openings with entrance pillars
     for (const pz of [-8.0, -4.5, 4.5, 8.0]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, 5.5, 0.35), matDarkTimber);
-      post.position.set(-6.8, 3.3, pz);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, 6.0, 0.35), matDarkTimber);
+      post.position.set(-6.8, 3.6, pz);
       libGroup.add(post);
     }
-    const westLintel = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.35, 17.6), matDarkTimber);
-    westLintel.position.set(-6.8, 6.1, 0);
+    const westLintel = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 17.6), matDarkTimber);
+    westLintel.position.set(-6.8, 6.6, 0);
     libGroup.add(westLintel);
 
     // Red silk lanterns
@@ -2129,6 +2170,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       { matStoneGrey, matRoofTile, matWoodLim, matTileBrick, matGold, matBronze },
       nightLightsRef
     );
+    libraryCushionsRef.current = scriptureLibData.cushions.map((c) => ({ x: c.x, y: c.y, z: c.z }));
     scene.add(scriptureLibData.group);
 
     // =========================================================================
@@ -2256,31 +2298,12 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     cursorMarkerGroupRef.current = lotusCursor;
     scene.add(lotusCursor);
 
-    // [3D CHARACTER RIG]
+    // [3D CHARACTER RIG] — single cancelled-safe initialization
     const monkGroup = new THREE.Group();
     monkGroup.position.set(0, 0.42, 80);
     monkGroupRef.current = monkGroup;
     scene.add(monkGroup);
-
-    // Khởi tạo mô hình 3D Chibi Rig
-    loadChibiCharacter(character).then((rig) => {
-      charMixerRef.current = rig.mixer;
-      charActionsRef.current = rig.actions;
-      meritHaloGroupRef.current = rig.meritHaloGroup || null;
-      updateMeritHaloRef.current = rig.updateMeritHalo || null;
-      rig.updateMeritHalo?.(useGameStore.getState().stats.congDuc, propsRef.current.level);
-      rig.actions.idle.play();
-      currentActionRef.current = 'idle';
-
-      if (chibiModelRef.current) {
-        monkGroupRef.current?.remove(chibiModelRef.current);
-      }
-      chibiModelRef.current = rig.modelGroup;
-      monkGroup.add(rig.modelGroup);
-      chibiModelLoadedRef.current = true;
-    }).catch((err) => {
-      console.warn('Character load error:', err);
-    });
+    attachChibiCharacter(character, monkGroup);
 
     // Puffy Cartoon Incense Smoke
     const smokeCount = 70;
@@ -2660,6 +2683,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     let accumLaborDelta = 0;
     let accumGuanyinDelta = 0;
     let accumShrineNpcDelta = 0;
+    let accumWalkingMonkDelta = 0;
 
     const animate = (rafNowMs?: number) => {
       const nowMs = typeof rafNowMs === 'number' ? rafNowMs : (typeof performance !== 'undefined' ? performance.now() : 0);
@@ -2886,21 +2910,9 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
           currentSpeed = 0;
         }
 
-        const isCurrentlyWalking = currentSpeed > STOP_THRESHOLD;
+        let actualMovedDist = 0;
 
-        if (isCurrentlyWalking) {
-          if (monkPoseRef.current !== 'STAND') {
-            monkPoseRef.current = 'STAND';
-            useZenBridge.getState().setMonkPose('STAND');
-            soundEngine.stopWoodenFishRhythm();
-            stopAbbotVoice();
-          }
-          if (activePilgrimageRitual !== 'NONE') {
-            setActivePilgrimageRitual('NONE');
-            if (activeBlessingText) setActiveBlessingText(null);
-          }
-          isWalkingStateRef.current = true;
-
+        if (currentSpeed > STOP_THRESHOLD) {
           // Attempt movement displacement
           const dispX = curVel.x * delta;
           const dispZ = curVel.z * delta;
@@ -2911,7 +2923,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
           const resolved = resolveMonkCollision(nextX, currentP.y, nextZ, MONK_COLLISION_RADIUS, undefined, currentP.x, currentP.z);
           const actualMovedX = resolved.x - currentP.x;
           const actualMovedZ = resolved.z - currentP.z;
-          const actualMovedDist = Math.hypot(actualMovedX, actualMovedZ);
+          actualMovedDist = Math.hypot(actualMovedX, actualMovedZ);
 
           currentP.x = resolved.x;
           currentP.z = resolved.z;
@@ -2997,6 +3009,34 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
           // Apply quick turn rate (36.0) for large directional reversal (> 140° = 2.44 rad)
           const turnSpeed = Math.abs(diff) > 2.44 ? QUICK_TURN : TURN_RATE;
           monkGroupRef.current.rotation.y += diff * Math.min(1.0, turnSpeed * delta);
+        }
+
+        const animDecision = resolveCharacterAnimationState({
+          currentAction: currentActionRef.current,
+          pose: monkPoseRef.current,
+          currentSpeed,
+          actualMovedDist,
+          deltaSec: delta,
+          hasMovementIntent: hasTargetInput,
+          isMeditationBowing: isMeditationBowingRef.current,
+          baseSpeed: BASE_SPEED,
+          stopThreshold: STOP_THRESHOLD,
+          walkHoldRemainingSec: walkHoldRemainingRef.current,
+        });
+        walkHoldRemainingRef.current = animDecision.nextWalkHoldRemainingSec;
+        isWalkingStateRef.current = animDecision.isWalking;
+
+        if (animDecision.isWalking) {
+          if (animDecision.nextPose !== monkPoseRef.current) {
+            monkPoseRef.current = animDecision.nextPose;
+            useZenBridge.getState().setMonkPose(animDecision.nextPose);
+            soundEngine.stopWoodenFishRhythm();
+            stopAbbotVoice();
+          }
+          if (activePilgrimageRitual !== 'NONE') {
+            setActivePilgrimageRitual('NONE');
+            if (activeBlessingText) setActiveBlessingText(null);
+          }
 
           // Distance-based stride accumulator (STRIDE_STEP_DIST = 0.75m)
           strideAccumulatorRef.current += actualMovedDist;
@@ -3005,15 +3045,12 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
             spawnPooledFootstep(currentP.x, currentP.y, currentP.z);
           }
 
-          // Limb swing frequency dynamically scaled with actual ground velocity
+          // Limb swing frequency dynamically scaled with actual effective ground velocity
           if (charActionsRef.current?.walk) {
-            const speedRatio = Math.max(0.65, Math.min(2.2, currentSpeed / BASE_SPEED));
-            charActionsRef.current.walk.setEffectiveTimeScale(speedRatio * 1.15);
+            charActionsRef.current.walk.setEffectiveTimeScale(animDecision.walkTimeScale);
           }
         } else {
-          isWalkingStateRef.current = false;
           strideAccumulatorRef.current = 0;
-          // IDLE STATE: Keep current facing direction without unwanted cursor drift
         }
 
         // Dynamic Ground Elevation & Anti-Sink Calculation
@@ -3030,31 +3067,30 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
 
         // Hoạt ảnh 3D Chibi Rig (Idle / Walk / Sit / Meditation Bow / Incense Bow)
         if (charMixerRef.current && chibiModelLoadedRef.current) {
-          let target = 'idle';
-          if (isCurrentlyWalking) {
-            target = 'walk';
-            if (monkPoseRef.current !== 'STAND') {
-              monkPoseRef.current = 'STAND';
-            }
-          } else if (monkPoseRef.current === 'INCENSE_BOW') {
-            target = 'incenseBow';
-          } else if (monkPoseRef.current === 'SIT_EDGE') {
-            target = isMeditationBowingRef.current ? 'meditationBow' : 'sit';
-          }
-
-          if (target !== currentActionRef.current) {
+          if (animDecision.shouldTransition) {
             const prevAction = charActionsRef.current[currentActionRef.current as keyof typeof charActionsRef.current];
-            const nextAction = charActionsRef.current[target as keyof typeof charActionsRef.current];
-            if (prevAction && nextAction && prevAction !== nextAction) {
-              nextAction.reset().enabled = true;
-              nextAction.setEffectiveTimeScale(target === 'walk' ? 1.15 : 1.0);
+            const nextAction = charActionsRef.current[animDecision.nextAction as keyof typeof charActionsRef.current];
+            if (nextAction) {
+              // Stop any active fade-out/fade-in weight interpolants so rapid switches never lock weight to 0
+              nextAction.stopFading();
+              nextAction.enabled = true;
               nextAction.setEffectiveWeight(1.0);
-              prevAction.crossFadeTo(nextAction, 0.22, true);
+              if (animDecision.nextAction === 'walk') {
+                nextAction.setEffectiveTimeScale(animDecision.walkTimeScale);
+                if (!prevAction || prevAction.getEffectiveWeight() < 0.05) {
+                  nextAction.reset();
+                }
+              } else {
+                nextAction.setEffectiveTimeScale(1.0);
+                nextAction.reset();
+              }
+              if (prevAction && prevAction !== nextAction) {
+                prevAction.stopFading();
+                prevAction.crossFadeTo(nextAction, 0.16, true);
+              }
               nextAction.play();
-            } else if (nextAction) {
-              nextAction.reset().play();
+              currentActionRef.current = animDecision.nextAction;
             }
-            currentActionRef.current = target;
           }
 
           charMixerRef.current.update(delta);
@@ -3068,32 +3104,23 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
           }
         }
 
-        // Handle Relaxed Character Poses (Tự động thích ứng sàn Hiên Nước & Sảnh Chính Điện)
+        // Handle Relaxed Character Poses (Tự động thích ứng Hiên Nước, Tàng Kinh Các & Sảnh Chính Điện)
         if (monkPoseRef.current === 'LIE_DOWN') {
           // Nằm ngắm mây trời buông thư
           monkGroupRef.current.rotation.set(-Math.PI / 2, 0, 0);
           currentP.y = targetFloorY + 0.07;
         } else if (monkPoseRef.current === 'SIT_EDGE') {
-          // Kiểm tra xem đang ngồi tại Hiên Nước hay Tọa Thiền Chánh Điện
-          const isAtPondDeck = currentP.x >= -38.5 && currentP.x <= -26.0 && currentP.z >= 26.5 && currentP.z <= 45.5;
-          if (isAtPondDeck) {
-            // Ngồi buông chân mép sàn gỗ Hiên Nước ngắm cá Koi
-            monkGroupRef.current.rotation.set(0, -Math.PI / 2, 0);
-            currentP.y = 0.89;
-          } else {
-            // Tọa thiền kiết già tại Sảnh Chính Điện / Phòng Thiền: Hướng về phía trước bàn thờ Phật
-            monkGroupRef.current.rotation.set(0, Math.PI, 0);
-            // Nếu ngồi trên bồ đoàn thiền tọa: nâng độ cao lên 3.38m để ngồi chính xác trên mặt đệm nhung đỏ
-            let isNearCushion = false;
-            for (let ci = 0; ci < SANCTUARY_CUSHIONS.length; ci++) {
-              const c = SANCTUARY_CUSHIONS[ci];
-              if (Math.hypot(c.x - currentP.x, c.z - currentP.z) < 0.95) {
-                isNearCushion = true;
-                break;
-              }
-            }
-            currentP.y = isNearCushion ? 3.38 : targetFloorY;
-          }
+          const seated = resolveSeatedPoseTransform({
+            x: currentP.x,
+            z: currentP.z,
+            targetFloorY,
+            sanctuaryCushions: SANCTUARY_CUSHIONS,
+            libraryCushions: libraryCushionsRef.current,
+          });
+          playerRotationRef.current = seated.yaw;
+          monkGroupRef.current.rotation.set(0, seated.yaw, 0);
+          currentP.y = seated.y;
+
           // Dự phòng procedural bow nếu animation rig chưa tải xong
           if (isMeditationBowingRef.current && !charActionsRef.current.meditationBow) {
             const bowProgress = 1 - Math.abs((meditationBowTimerRef.current - 90) / 90);
@@ -4059,8 +4086,9 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       }
 
       // ──────────────────────────────────────────────────────────────────
-      // CHÚ TIỂU KINH HÀNH "TUỆ MINH" - BƯỚC ĐI CHÁNH NIỆN DỌC HÀNH LANG GỖ LIM
+      // CHÚ TIỂU KINH HÀNH "TUỆ MINH" - BƯỚC ĐI CHÁNH NIỆM DỌC HÀNH LANG GỖ LIM
       // ──────────────────────────────────────────────────────────────────
+      accumWalkingMonkDelta += delta;
       const walkingMonk = walkingMonkNpcRef.current;
       if (walkingMonk) {
         const wmDx = playerPosRef.current.x - walkingMonk.group.position.x;
@@ -4074,25 +4102,22 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
           profile.npcUpdateStrideScale
         );
         if (wmLod.active && shouldUpdateStep(stepCount, wmLod.stride, 2)) {
+          const effWmDelta = Math.min(0.18, accumWalkingMonkDelta);
+          accumWalkingMonkDelta = 0;
           const wm = walkingMonkStateRef.current;
-          wm.walkCycle += 0.06; // Kinh hành bước chân rất chậm và chánh niệm
-          const moveSpeed = 0.014;
+          const nextPatrol = advanceCorridorPatrolStep({
+            z: walkingMonk.group.position.z,
+            direction: wm.direction,
+            yaw: wm.yaw,
+            walkCycle: wm.walkCycle,
+            deltaSec: effWmDelta,
+          });
+          walkingMonk.group.position.z = nextPatrol.z;
+          wm.direction = nextPatrol.direction;
+          wm.yaw = nextPatrol.yaw;
+          wm.walkCycle = nextPatrol.walkCycle;
 
-          // Di chuyển qua lại dọc hành lang gỗ (Z từ -11.5 đến +11.5)
-          walkingMonk.group.position.z += wm.direction * moveSpeed;
-
-          if (walkingMonk.group.position.z > 11.5) {
-            wm.direction = -1;
-          } else if (walkingMonk.group.position.z < -11.5) {
-            wm.direction = 1;
-          }
-
-          // Xoay hướng mặt mượt mà
-          const targetRot = wm.direction > 0 ? 0 : Math.PI;
-          let diff = targetRot - walkingMonk.group.rotation.y;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
-          walkingMonk.group.rotation.y += diff * 0.05;
+          walkingMonk.group.rotation.y = nextPatrol.yaw;
 
           // Bước đi khoan thai
           walkingMonk.legL.rotation.x = Math.sin(wm.walkCycle) * 0.32;
@@ -4398,7 +4423,9 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       disposeSharedTextures();
       disposeCachedFaceTextures();
       mapleEnsemble.dispose();
+      scriptureLibData.dispose();
       laborEnsemble.dispose();
+      chibiLoadSeqRef.current += 1;
       guanyinShrineData.dispose();
       shrineNpcData.dispose();
       mountainStairsData.dispose();
