@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import type { ServerResponse } from 'node:http';
 import path from 'node:path';
+import { inspectHttpRequestTarget } from '../domain/securityPolicy';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -17,6 +18,8 @@ const MIME_TYPES: Record<string, string> = {
   '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav',
   '.ogg': 'audio/ogg',
+  '.gltf': 'model/gltf+json',
+  '.bin': 'application/octet-stream',
 };
 
 export function getMimeType(filePath: string): string {
@@ -56,7 +59,14 @@ export function serveDistStaticFile(
   reqUrl: string,
   res: ServerResponse
 ): boolean {
-  const target = resolveSafeDistPath(distDir, reqUrl);
+  const inspection = inspectHttpRequestTarget('GET', reqUrl);
+  if (!inspection.allowed) {
+    res.writeHead(inspection.statusCode, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end(inspection.statusCode === 414 ? 'URI Too Long' : 'Forbidden');
+    return true;
+  }
+
+  const target = resolveSafeDistPath(distDir, inspection.normalizedPath);
   if (!target) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Forbidden');
@@ -68,7 +78,11 @@ export function serveDistStaticFile(
 
   if (fs.existsSync(target) && fs.statSync(target).isFile()) {
     fileToSend = target;
-  } else if (!reqUrl.startsWith('/assets/') && fs.existsSync(indexFile) && fs.statSync(indexFile).isFile()) {
+  } else if (
+    inspection.isSpaEligible &&
+    fs.existsSync(indexFile) &&
+    fs.statSync(indexFile).isFile()
+  ) {
     fileToSend = indexFile;
   }
 

@@ -12,7 +12,7 @@
     "server": "tsx server/src/index.ts",
     "server:check": "tsc -p server/tsconfig.json --noEmit",
     "preview": "vite preview",
-    "start": "serve -s dist"
+    "start": "tsx server/src/index.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

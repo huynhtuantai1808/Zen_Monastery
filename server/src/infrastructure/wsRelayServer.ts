@@ -1,4 +1,5 @@
-import type { Server as HttpServer } from 'node:http';
+import type { IncomingMessage, Server as HttpServer } from 'node:http';
+import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import {
   DEFAULT_SESSION_GRACE_MS,
@@ -19,6 +20,7 @@ import {
   validateWebRtcSignal,
 } from '../../../src/community/domain/validators';
 import type { EventBusPort } from '../application/ports';
+import type { SecurityViolationCategory } from '../domain/securityPolicy';
 
 export interface RelaySocketLike {
   readyState: number;
@@ -29,6 +31,19 @@ export interface RelaySocketLike {
 export interface AttachedSocket {
   ws: RelaySocketLike;
   sessionId: string | null;
+  clientIp?: string;
+}
+
+export interface CommunityRelaySecurityOptions {
+  upgradeGuard?: (
+    req: IncomingMessage,
+    socket: Duplex
+  ) => { allowed: boolean; clientIp: string; release: () => void };
+  onClientAbuse?: (
+    clientIp: string,
+    category: SecurityViolationCategory,
+    weight?: number
+  ) => void;
 }
 
 export class CommunityRelayServer {
@@ -40,17 +55,43 @@ export class CommunityRelayServer {
   private readonly socketsBySession: Map<string, RelaySocketLike> = new Map();
   private readonly socketMeta: Map<RelaySocketLike, AttachedSocket> = new Map();
   private readonly publicHistory: ChatMessage[] = [];
+  private readonly securityOptions: CommunityRelaySecurityOptions;
   private batchTimer: ReturnType<typeof setInterval> | null = null;
   private sweepTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
     server: HttpServer | null,
     eventBus: EventBusPort,
-    graceTimeoutMs: number = Number(process.env.SESSION_GRACE_MS) || DEFAULT_SESSION_GRACE_MS
+    graceTimeoutMs: number = Number(process.env.SESSION_GRACE_MS) || DEFAULT_SESSION_GRACE_MS,
+    securityOptions: CommunityRelaySecurityOptions = {}
   ) {
     this.eventBus = eventBus;
+    this.securityOptions = securityOptions;
     this.registry = new SessionRegistry(graceTimeoutMs);
-    this.wss = server ? new WebSocketServer({ server, path: '/ws-community' }) : null;
+
+    if (server && securityOptions.upgradeGuard) {
+      this.wss = new WebSocketServer({ noServer: true, maxPayload: 65_536 });
+      const guard = securityOptions.upgradeGuard;
+      server.on('upgrade', (req, socket, head) => {
+        const rawUrl = req.url ?? '/';
+        if (!rawUrl.startsWith('/ws-community')) {
+          socket.destroy();
+          return;
+        }
+        const check = guard(req, socket);
+        if (!check.allowed) {
+          return;
+        }
+        this.wss!.handleUpgrade(req, socket, head, (ws) => {
+          ws.once('close', () => {
+            check.release();
+          });
+          this.wss!.emit('connection', ws, req, check.clientIp);
+        });
+      });
+    } else {
+      this.wss = server ? new WebSocketServer({ server, path: '/ws-community', maxPayload: 65_536 }) : null;
+    }
 
     this.bindEventBusSubscriptions();
     if (this.wss) {
@@ -119,8 +160,8 @@ export class CommunityRelayServer {
     });
   }
 
-  public registerSocket(ws: RelaySocketLike): AttachedSocket {
-    const meta: AttachedSocket = { ws, sessionId: null };
+  public registerSocket(ws: RelaySocketLike, clientIp?: string): AttachedSocket {
+    const meta: AttachedSocket = { ws, sessionId: null, clientIp };
     this.socketMeta.set(ws, meta);
     return meta;
   }
@@ -142,8 +183,8 @@ export class CommunityRelayServer {
 
   private bindSocketHandlers(): void {
     if (!this.wss) return;
-    this.wss.on('connection', (ws) => {
-      const meta = this.registerSocket(ws);
+    this.wss.on('connection', (ws: WebSocket, _req?: IncomingMessage, clientIp?: string) => {
+      const meta = this.registerSocket(ws, clientIp);
 
       ws.on('message', (rawBuf) => {
         this.handleRawMessage(ws, meta, rawBuf.toString('utf8'));
@@ -155,8 +196,15 @@ export class CommunityRelayServer {
     });
   }
 
+  private notifyAbuse(meta: AttachedSocket, category: SecurityViolationCategory, weight = 1): void {
+    if (meta.clientIp && this.securityOptions.onClientAbuse) {
+      this.securityOptions.onClientAbuse(meta.clientIp, category, weight);
+    }
+  }
+
   public handleRawMessage(ws: RelaySocketLike, meta: AttachedSocket, rawText: string): void {
     if (rawText.length > 32_768) {
+      this.notifyAbuse(meta, 'WS_ABUSE', 2);
       this.sendValidationError(ws, 'FRAME_TOO_LARGE', 'Payload exceeds 32 KB limit');
       return;
     }
@@ -165,11 +213,13 @@ export class CommunityRelayServer {
     try {
       const json = JSON.parse(rawText);
       if (typeof json !== 'object' || json === null || Array.isArray(json)) {
+        this.notifyAbuse(meta, 'WS_ABUSE', 1);
         this.sendValidationError(ws, 'INVALID_FRAME', 'Message must be a JSON object');
         return;
       }
       parsed = json as Record<string, unknown>;
     } catch {
+      this.notifyAbuse(meta, 'WS_ABUSE', 1);
       this.sendValidationError(ws, 'INVALID_JSON', 'Malformed JSON frame');
       return;
     }
