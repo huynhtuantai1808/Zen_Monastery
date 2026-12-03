@@ -11,7 +11,7 @@ node_modules
 specs
 specs\*
 spec\001-responsive-player-movement
-tests\unit\ui\*
+tests\unit\ui\
 tests
 .agents
 .specify
