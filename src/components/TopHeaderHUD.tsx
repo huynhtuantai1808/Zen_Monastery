@@ -16,6 +16,9 @@ import {
   Play,
   Pause,
   Menu,
+  ArrowLeft,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { useGameStore } from '../store/gameStore';
 import { ZenCharacterSprite } from './ZenCharacterSprite';
@@ -27,6 +30,9 @@ interface TopHeaderHUDProps {
   isBgmPlaying: boolean;
   isBellRinging: boolean;
   ambientBellActive?: boolean;
+  isFullscreen?: boolean;
+  isPhoneViewport?: boolean;
+  isCompactLandscape?: boolean;
   onToggleAmbientBell?: () => void;
   onOpenCharModal: () => void;
   onOpenQuestModal: () => void;
@@ -39,6 +45,8 @@ interface TopHeaderHUDProps {
   onRingBell: () => void;
   onDrinkTea: () => void;
   onToggleMobileDrawer: () => void;
+  onBackExit: () => void;
+  onToggleFullscreen?: () => void;
 }
 
 export const TopHeaderHUD: React.FC<TopHeaderHUDProps> = ({
@@ -48,6 +56,9 @@ export const TopHeaderHUD: React.FC<TopHeaderHUDProps> = ({
   isBgmPlaying,
   isBellRinging,
   ambientBellActive = true,
+  isFullscreen = false,
+  isPhoneViewport = false,
+  isCompactLandscape = false,
   onToggleAmbientBell,
   onOpenCharModal,
   onOpenQuestModal,
@@ -60,6 +71,8 @@ export const TopHeaderHUD: React.FC<TopHeaderHUDProps> = ({
   onRingBell,
   onDrinkTea,
   onToggleMobileDrawer,
+  onBackExit,
+  onToggleFullscreen,
 }) => {
   const { stats, performanceSettings } = useGameStore();
   const perfTier = performanceSettings.quality;
@@ -72,15 +85,43 @@ export const TopHeaderHUD: React.FC<TopHeaderHUDProps> = ({
   const focusBuff = hasEnlightenmentBuff ? 1.5 : 1.0;
 
   return (
-    <header className="absolute top-0 left-0 right-0 z-30 pointer-events-none p-2 sm:p-4">
-      <div className="max-w-7xl mx-auto bg-stone-900/90 backdrop-blur-xl border border-amber-500/30 px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl sm:rounded-3xl shadow-2xl pointer-events-auto flex items-center justify-between gap-2 sm:gap-4">
+    <header
+      className={`absolute top-0 left-0 right-0 z-30 pointer-events-none zen-safe-top zen-safe-x zen-landscape-top-bar ${
+        isCompactLandscape ? 'py-1' : 'p-2 sm:p-4'
+      }`}
+    >
+      <div
+        className={`max-w-7xl mx-auto bg-stone-900/90 backdrop-blur-xl border border-amber-500/30 shadow-2xl pointer-events-auto flex items-center justify-between gap-1.5 sm:gap-4 ${
+          isCompactLandscape
+            ? 'px-2.5 py-1 rounded-2xl'
+            : 'px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl sm:rounded-3xl'
+        }`}
+      >
 
-        {/* LEFT: Nhân vật & Cấp độ */}
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        {/* LEFT: Nút Back Thoát + Nhân vật & Cấp độ */}
+        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+          <button
+            type="button"
+            data-no-auto-fullscreen="true"
+            onClick={onBackExit}
+            aria-label={isFullscreen ? 'Thoát toàn màn hình hoặc quay lại' : 'Quay lại hoặc thoát trò chơi'}
+            title={isFullscreen ? 'Thoát toàn màn hình / Quay lại' : 'Quay lại / Thoát'}
+            className={`zen-touch-target rounded-xl border border-rose-400/50 bg-rose-950/75 hover:bg-rose-900/90 text-rose-100 font-heading font-bold text-xs flex items-center justify-center gap-1 transition cursor-pointer shrink-0 shadow-md ${
+              isCompactLandscape ? 'px-2 py-1' : 'px-2.5 py-1.5'
+            }`}
+          >
+            <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+            {(isPhoneViewport || isFullscreen) && (
+              <span className="hidden xs:inline sm:inline">Thoát</span>
+            )}
+          </button>
+
           <button
             onClick={onOpenCharModal}
             title="Nhấn để tùy biến ngoại hình và pháp danh"
-            className="relative group p-0.5 sm:p-1 rounded-xl sm:rounded-2xl border-2 border-amber-400/60 hover:border-amber-300 transition-all cursor-pointer shadow-lg bg-stone-950/80 flex items-center justify-center w-9 h-9 sm:w-12 sm:h-12 overflow-hidden shrink-0"
+            className={`relative group p-0.5 sm:p-1 rounded-xl sm:rounded-2xl border-2 border-amber-400/60 hover:border-amber-300 transition-all cursor-pointer shadow-lg bg-stone-950/80 flex items-center justify-center overflow-hidden shrink-0 ${
+              isCompactLandscape ? 'w-8 h-8' : 'w-9 h-9 sm:w-12 sm:h-12'
+            }`}
           >
             <div className="scale-75 sm:scale-90 -translate-y-3 flex items-center justify-center">
               <ZenCharacterSprite character={character} pose="idle" showNameTag={false} scale={0.38} />
@@ -315,12 +356,36 @@ export const TopHeaderHUD: React.FC<TopHeaderHUDProps> = ({
 
 
 
+          {/* Nút bật/tắt Toàn Màn Hình Ngang */}
+          {onToggleFullscreen && (
+            <button
+              type="button"
+              data-no-auto-fullscreen="true"
+              onClick={onToggleFullscreen}
+              aria-label={isFullscreen ? 'Thu nhỏ màn hình' : 'Mở toàn màn hình ngang'}
+              title={isFullscreen ? 'Thu nhỏ màn hình' : 'Mở toàn màn hình ngang'}
+              className={`zen-touch-target p-1.5 sm:p-2 rounded-xl border transition cursor-pointer shadow-md flex items-center justify-center ${
+                isFullscreen
+                  ? 'bg-pink-500/25 border-pink-400/60 text-pink-200 hover:bg-pink-500/35'
+                  : 'bg-stone-900 hover:bg-stone-800 border-stone-700 text-stone-200'
+              }`}
+            >
+              {isFullscreen ? (
+                <Minimize2 className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Maximize2 className="w-4 h-4" aria-hidden="true" />
+              )}
+            </button>
+          )}
+
           {/* Nút Menu Drawer cho Mobile */}
           <button
+            type="button"
             onClick={onToggleMobileDrawer}
-            className="lg:hidden p-1.5 sm:p-2 rounded-xl bg-stone-900 border border-stone-800 text-stone-300 hover:text-white"
+            aria-label="Mở menu điều khiển nhanh"
+            className="zen-touch-target lg:hidden p-1.5 sm:p-2 rounded-xl bg-stone-900 border border-stone-800 text-stone-300 hover:text-white flex items-center justify-center cursor-pointer"
           >
-            <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
+            <Menu className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
           </button>
         </div>
       </div>

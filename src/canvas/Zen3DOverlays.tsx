@@ -871,17 +871,17 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
       )}
 
       {/* TOP-LEFT CONTROLLER BAR */}
-      <div className="absolute top-18 sm:top-20 left-3 sm:left-6 z-30 pointer-events-auto flex items-center gap-2">
+      <div className="zen-landscape-subbar zen-safe-x absolute top-16 sm:top-20 left-2 sm:left-6 z-30 pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2 max-w-[66vw] sm:max-w-[70vw]">
         <button
           onClick={() => zenWorldBridge.commands.toggleTour()}
-          className={`px-3.5 py-2 rounded-2xl font-heading text-xs font-black shadow-xl flex items-center gap-2 transition-all cursor-pointer border ${isTourPlaying
+          className={`px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-2xl font-heading text-[11px] sm:text-xs font-black shadow-xl flex items-center gap-1.5 sm:gap-2 transition-all cursor-pointer border ${isTourPlaying
             ? 'bg-gradient-to-r from-pink-500 to-purple-600 text-white border-pink-300 ring-2 ring-pink-400/50 shadow-[0_0_18px_rgba(244,114,182,0.5)]'
             : 'anime-glass-panel hover:bg-white/10 text-pink-200 border-pink-400/40 backdrop-blur-md'
             }`}
           title="Tự động dẫn nhân vật vãn cảnh qua 14 danh thắng chùa"
         >
-          {isTourPlaying ? <Pause className="w-4 h-4 text-white fill-current" /> : <Play className="w-4 h-4 text-pink-400 fill-current" />}
-          <span>{isTourPlaying ? 'Tạm Dừng Vãn Cảnh' : '14 Cảnh Sơn Tự'}</span>
+          {isTourPlaying ? <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white fill-current" /> : <Play className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-pink-400 fill-current" />}
+          <span>{isTourPlaying ? 'Tạm Dừng' : '14 Cảnh Sơn Tự'}</span>
           {isTourPlaying && (
             <span className="px-1.5 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-mono">
               {tourIndex + 1}/14
@@ -892,9 +892,10 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
         <button
           onClick={() => zenWorldBridge.commands.restartFromGate()}
           title="Bắt đầu lại bước chân từ Cổng Chùa Tam Quan"
-          className="p-2.5 rounded-2xl anime-glass-panel hover:bg-white/10 text-purple-200 hover:text-pink-300 border border-pink-400/30 backdrop-blur-md shadow-xl transition cursor-pointer"
+          aria-label="Bắt đầu lại từ Cổng Chùa Tam Quan"
+          className="p-2 sm:p-2.5 rounded-2xl anime-glass-panel hover:bg-white/10 text-purple-200 hover:text-pink-300 border border-pink-400/30 backdrop-blur-md shadow-xl transition cursor-pointer"
         >
-          <RotateCcw className="w-4 h-4" />
+          <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
         </button>
 
         {/* Camera Mode Switcher */}
@@ -908,7 +909,7 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
                   : 'THIRD_PERSON';
             zenWorldBridge.commands.setCameraMode(nextMode);
           }}
-          className="px-3 py-2 rounded-2xl font-heading text-xs font-black shadow-xl flex items-center gap-1.5 transition-all cursor-pointer border anime-glass-panel hover:bg-white/10 text-purple-200 hover:text-white border-pink-400/30"
+          className="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-2xl font-heading text-[11px] sm:text-xs font-black shadow-xl flex items-center gap-1.5 transition-all cursor-pointer border anime-glass-panel hover:bg-white/10 text-purple-200 hover:text-white border-pink-400/30"
           title="Chuyển đổi góc nhìn: Toàn Cảnh / On Rainy Days / Trên Cao"
         >
           <Layers className="w-3.5 h-3.5 text-pink-400" />
@@ -922,7 +923,7 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
               cameraMode === 'ON_RAINY_DAYS' ? 'THIRD_PERSON' : 'ON_RAINY_DAYS'
             );
           }}
-          className={`px-3 py-2 rounded-2xl font-heading text-xs font-black shadow-xl flex items-center gap-1.5 transition-all cursor-pointer border ${cameraMode === 'ON_RAINY_DAYS'
+          className={`hidden md:flex px-3 py-2 rounded-2xl font-heading text-xs font-black shadow-xl items-center gap-1.5 transition-all cursor-pointer border ${cameraMode === 'ON_RAINY_DAYS'
             ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white border-emerald-300 ring-2 ring-emerald-400/50 shadow-[0_0_16px_rgba(52,211,153,0.5)]'
             : 'anime-glass-panel hover:bg-white/10 text-emerald-300 border-emerald-500/40'
             }`}
@@ -934,7 +935,7 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
         {/* Quick Pitch Tilt Button */}
         <button
           onClick={() => zenWorldBridge.commands.tiltCameraUp()}
-          className="px-2.5 py-2 rounded-2xl font-heading text-xs font-black shadow-xl flex items-center gap-1.5 transition-all cursor-pointer border anime-glass-panel hover:bg-white/10 text-purple-200 hover:text-white border-pink-400/30"
+          className="hidden sm:flex px-2.5 py-1.5 sm:py-2 rounded-2xl font-heading text-[11px] sm:text-xs font-black shadow-xl items-center gap-1.5 transition-all cursor-pointer border anime-glass-panel hover:bg-white/10 text-purple-200 hover:text-white border-pink-400/30"
           title="Bấm để ngước nhìn lên cao hoặc nhìn ngang"
         >
           <span>✨ Ngước Lên Trời</span>
@@ -944,7 +945,7 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
         <button
           onClick={() => zenWorldBridge.commands.triggerIncenseBow()}
           disabled={isIncenseBowing}
-          className={`px-3 py-2 rounded-2xl font-heading text-xs font-black shadow-xl flex items-center gap-1.5 transition-all cursor-pointer border ${isIncenseBowing
+          className={`hidden md:flex px-3 py-2 rounded-2xl font-heading text-xs font-black shadow-xl items-center gap-1.5 transition-all cursor-pointer border ${isIncenseBowing
             ? 'bg-amber-500 text-white border-yellow-300 ring-2 ring-yellow-400/50 shadow-[0_0_16px_rgba(245,158,11,0.6)] animate-pulse'
             : 'anime-glass-panel hover:bg-amber-500/20 text-amber-300 hover:text-white border-amber-400/40 shadow-[0_0_12px_rgba(245,158,11,0.25)] hover:scale-105'
             }`}
@@ -960,31 +961,33 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
       </div>
 
       {/* FLOATING ACTION: NÚT THẮP NHANG & VÁI LẠY PHẬT TỔ (GÓC PHẢI) */}
-      <div className="absolute top-20 sm:top-24 right-3 sm:right-6 z-30 pointer-events-auto">
+      <div className="zen-landscape-subbar zen-safe-x absolute top-16 sm:top-20 right-2 sm:right-6 z-30 pointer-events-auto">
         <button
           onClick={() => zenWorldBridge.commands.triggerIncenseBow()}
           disabled={isIncenseBowing}
-          className={`px-3.5 py-2.5 rounded-2xl font-heading font-black text-xs sm:text-sm flex items-center gap-2 shadow-2xl transition-all cursor-pointer backdrop-blur-md border ${isIncenseBowing
+          className={`px-2.5 py-1.5 sm:px-3.5 sm:py-2.5 rounded-2xl font-heading font-black text-[11px] sm:text-sm flex items-center gap-1.5 sm:gap-2 shadow-2xl transition-all cursor-pointer backdrop-blur-md border ${isIncenseBowing
             ? 'bg-amber-500/90 text-white border-yellow-200 ring-4 ring-yellow-400/50 shadow-[0_0_24px_rgba(245,158,11,0.8)] animate-pulse scale-105'
             : 'bg-gradient-to-r from-amber-600/90 via-orange-500/90 to-yellow-500/90 hover:from-amber-500 hover:to-yellow-400 text-white border-yellow-300/70 shadow-[0_0_20px_rgba(245,158,11,0.45)] hover:scale-105 active:scale-95'
             }`}
           title="Thắp 3 nén nhang trầm và thành kính cúi mình vái lạy 3 bái dâng Phật"
         >
-          <span className="text-base sm:text-lg animate-bounce">🕯️</span>
-          <span>{isIncenseBowing ? 'Đang Dâng Hương & Vái Lạy...' : 'Thắp Nhang & Vái Lạy'}</span>
+          <span className="text-sm sm:text-lg animate-bounce">🕯️</span>
+          <span>{isIncenseBowing ? 'Đang Vái...' : 'Thắp Nhang'}</span>
         </button>
       </div>
 
       {/* ON-SCREEN DIRECTIONAL D-PAD CONTROLLER & SPRINT TOGGLE (Direct WebGL Input Bridge) */}
-      <div className="absolute bottom-20 sm:bottom-18 left-3 sm:left-6 z-30 pointer-events-auto flex items-end gap-2">
+      <div className="zen-landscape-dpad zen-safe-x absolute bottom-16 sm:bottom-18 left-2 sm:left-6 z-30 pointer-events-auto flex items-end gap-2 touch-none">
         <div className="flex flex-col items-center">
           <button
             type="button"
             onPointerDown={() => zenWorldBridge.commands.setMovementDirection('up', true)}
             onPointerUp={() => zenWorldBridge.commands.setMovementDirection('up', false)}
+            onPointerCancel={() => zenWorldBridge.commands.setMovementDirection('up', false)}
             onPointerLeave={() => zenWorldBridge.commands.setMovementDirection('up', false)}
-            className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl anime-glass-panel hover:bg-pink-500/30 active:bg-pink-500 border border-pink-400/40 text-pink-200 active:text-white shadow-xl flex items-center justify-center transition active:scale-95 cursor-pointer"
+            className="zen-touch-target w-11 h-11 rounded-2xl anime-glass-panel hover:bg-pink-500/30 active:bg-pink-500 border border-pink-400/40 text-pink-200 active:text-white shadow-xl flex items-center justify-center transition active:scale-95 cursor-pointer"
             title="Tiến thẳng theo hướng nhìn (W hoặc Mũi tên lên)"
+            aria-label="Tiến thẳng"
           >
             <ChevronUp className="w-6 h-6" />
           </button>
@@ -994,9 +997,11 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
               type="button"
               onPointerDown={() => zenWorldBridge.commands.setMovementDirection('left', true)}
               onPointerUp={() => zenWorldBridge.commands.setMovementDirection('left', false)}
+              onPointerCancel={() => zenWorldBridge.commands.setMovementDirection('left', false)}
               onPointerLeave={() => zenWorldBridge.commands.setMovementDirection('left', false)}
-              className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl anime-glass-panel hover:bg-pink-500/30 active:bg-pink-500 border border-pink-400/40 text-pink-200 active:text-white shadow-xl flex items-center justify-center transition active:scale-95 cursor-pointer"
+              className="zen-touch-target w-11 h-11 rounded-2xl anime-glass-panel hover:bg-pink-500/30 active:bg-pink-500 border border-pink-400/40 text-pink-200 active:text-white shadow-xl flex items-center justify-center transition active:scale-95 cursor-pointer"
               title="Rẽ trái (A hoặc Mũi tên trái)"
+              aria-label="Rẽ trái"
             >
               <ChevronLeft className="w-6 h-6" />
             </button>
@@ -1009,9 +1014,11 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
               type="button"
               onPointerDown={() => zenWorldBridge.commands.setMovementDirection('right', true)}
               onPointerUp={() => zenWorldBridge.commands.setMovementDirection('right', false)}
+              onPointerCancel={() => zenWorldBridge.commands.setMovementDirection('right', false)}
               onPointerLeave={() => zenWorldBridge.commands.setMovementDirection('right', false)}
-              className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl anime-glass-panel hover:bg-pink-500/30 active:bg-pink-500 border border-pink-400/40 text-pink-200 active:text-white shadow-xl flex items-center justify-center transition active:scale-95 cursor-pointer"
+              className="zen-touch-target w-11 h-11 rounded-2xl anime-glass-panel hover:bg-pink-500/30 active:bg-pink-500 border border-pink-400/40 text-pink-200 active:text-white shadow-xl flex items-center justify-center transition active:scale-95 cursor-pointer"
               title="Rẽ phải (D hoặc Mũi tên phải)"
+              aria-label="Rẽ phải"
             >
               <ChevronRight className="w-6 h-6" />
             </button>
@@ -1021,9 +1028,11 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
             type="button"
             onPointerDown={() => zenWorldBridge.commands.setMovementDirection('down', true)}
             onPointerUp={() => zenWorldBridge.commands.setMovementDirection('down', false)}
+            onPointerCancel={() => zenWorldBridge.commands.setMovementDirection('down', false)}
             onPointerLeave={() => zenWorldBridge.commands.setMovementDirection('down', false)}
-            className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl anime-glass-panel hover:bg-pink-500/30 active:bg-pink-500 border border-pink-400/40 text-pink-200 active:text-white shadow-xl flex items-center justify-center transition active:scale-95 cursor-pointer"
+            className="zen-touch-target w-11 h-11 rounded-2xl anime-glass-panel hover:bg-pink-500/30 active:bg-pink-500 border border-pink-400/40 text-pink-200 active:text-white shadow-xl flex items-center justify-center transition active:scale-95 cursor-pointer"
             title="Lùi lại (S hoặc Mũi tên xuống)"
+            aria-label="Lùi lại"
           >
             <ChevronDown className="w-6 h-6" />
           </button>
@@ -1033,7 +1042,7 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
         <button
           type="button"
           onClick={toggleSprint}
-          className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex flex-col items-center justify-center transition active:scale-95 cursor-pointer shadow-xl border ${isSprintActive
+          className={`zen-touch-target w-11 h-11 rounded-2xl flex flex-col items-center justify-center transition active:scale-95 cursor-pointer shadow-xl border ${isSprintActive
             ? 'bg-amber-500/40 border-amber-300 text-amber-200 shadow-amber-500/30 ring-2 ring-amber-400/50'
             : 'anime-glass-panel border-pink-400/40 text-pink-200 hover:bg-pink-500/30'
             }`}
@@ -1045,7 +1054,7 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
       </div>
 
       {/* BOTTOM DOCK: RESPONSIVE & DRAG-SCROLLABLE 14 ARCHITECTURAL ZONES DOCK (T024) */}
-      <div className="absolute bottom-3 left-2 right-2 sm:left-6 sm:right-6 z-20 pointer-events-auto">
+      <div className="zen-landscape-bottom-dock zen-safe-bottom zen-safe-x absolute bottom-2 sm:bottom-3 left-2 right-2 sm:left-6 sm:right-6 z-20 pointer-events-auto">
         {/* Expanded 14-Zones Grid Drawer for Small Screens & Quick Overview */}
         {isZonesGridOpen && (
           <div className="mb-2 anime-glass-panel border border-pink-400/50 p-3 rounded-2xl sm:rounded-3xl shadow-2xl max-h-[48vh] overflow-y-auto animate-fade-in">

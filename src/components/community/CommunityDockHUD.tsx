@@ -64,7 +64,7 @@ export const CommunityDockHUD: React.FC = () => {
   };
 
   return (
-    <div className="fixed bottom-20 sm:bottom-18 right-3 sm:right-6 z-30 pointer-events-auto flex flex-col items-end gap-2">
+    <div className="fixed bottom-16 sm:bottom-18 right-2 sm:right-6 z-30 pointer-events-auto flex flex-col items-end gap-2 zen-safe-x zen-landscape-dpad" style={{ transformOrigin: 'bottom right' }}>
       {/* Incoming 1-1 Direct Call Prompt */}
       {directCall?.status === 'RINGING_IN' && (
         <div className="w-80 anime-glass-panel border-2 border-emerald-400/70 bg-stone-950/95 rounded-2xl p-3 shadow-2xl flex items-center justify-between gap-2 animate-bounce">
@@ -109,18 +109,17 @@ export const CommunityDockHUD: React.FC = () => {
 
       {/* Main Community Panel (Public Channel + Online Peers List) */}
       {isExpanded && (
-        <div className="w-80 sm:w-96 anime-glass-panel border border-pink-400/40 rounded-3xl shadow-2xl bg-stone-950/92 backdrop-blur-xl overflow-hidden flex flex-col">
+        <div className="w-76 sm:w-96 max-h-[58dvh] anime-glass-panel border border-pink-400/40 rounded-3xl shadow-2xl bg-stone-950/92 backdrop-blur-xl overflow-hidden flex flex-col">
           {/* Header & Tabs */}
           <div className="px-3 py-2 bg-stone-900/90 border-b border-pink-400/25 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => setActiveTab('CHAT')}
-                className={`px-2.5 py-1 rounded-xl text-[11px] font-heading font-bold flex items-center gap-1 cursor-pointer transition ${
-                  activeTab === 'CHAT'
+                className={`px-2.5 py-1 rounded-xl text-[11px] font-heading font-bold flex items-center gap-1 cursor-pointer transition ${activeTab === 'CHAT'
                     ? 'bg-pink-500/30 text-pink-100 border border-pink-400/50'
                     : 'text-stone-400 hover:text-white'
-                }`}
+                  }`}
               >
                 <MessageSquare className="w-3.5 h-3.5" />
                 <span>Kênh Cộng Đồng</span>
@@ -129,11 +128,10 @@ export const CommunityDockHUD: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveTab('PEERS')}
-                className={`px-2.5 py-1 rounded-xl text-[11px] font-heading font-bold flex items-center gap-1 cursor-pointer transition ${
-                  activeTab === 'PEERS'
+                className={`px-2.5 py-1 rounded-xl text-[11px] font-heading font-bold flex items-center gap-1 cursor-pointer transition ${activeTab === 'PEERS'
                     ? 'bg-amber-500/25 text-amber-100 border border-amber-400/50'
                     : 'text-stone-400 hover:text-white'
-                }`}
+                  }`}
               >
                 <Users className="w-3.5 h-3.5" />
                 <span>Đồng Tu ({otherPlayers.length})</span>
@@ -179,11 +177,10 @@ export const CommunityDockHUD: React.FC = () => {
                           onClick={() => {
                             if (!isSelf) useCommunityStore.getState().openDirectChat(msg.fromSessionId);
                           }}
-                          className={`font-bold mr-1.5 ${
-                            isSelf
+                          className={`font-bold mr-1.5 ${isSelf
                               ? 'text-emerald-300 cursor-default'
                               : 'text-amber-300 hover:underline cursor-pointer'
-                          }`}
+                            }`}
                         >
                           {isSelf ? `${msg.fromName} (Bạn)` : msg.fromName}:
                         </button>
@@ -244,13 +241,12 @@ export const CommunityDockHUD: React.FC = () => {
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <span
-                            className={`w-2 h-2 rounded-full shrink-0 ${
-                              isGrace
+                            className={`w-2 h-2 rounded-full shrink-0 ${isGrace
                                 ? 'bg-amber-400'
                                 : peer.voiceState.isSpeaking
                                   ? 'bg-emerald-400 animate-ping'
                                   : 'bg-emerald-400'
-                            }`}
+                              }`}
                           />
                           <span className="font-heading font-bold text-amber-100 truncate">
                             {peer.appearance.name}
@@ -271,11 +267,10 @@ export const CommunityDockHUD: React.FC = () => {
                           type="button"
                           onClick={() => communitySessionService.togglePeerMute(peer.sessionId)}
                           title={muted ? 'Bỏ tắt tiếng' : 'Tắt tiếng'}
-                          className={`p-1.5 rounded-xl border cursor-pointer ${
-                            muted
+                          className={`p-1.5 rounded-xl border cursor-pointer ${muted
                               ? 'bg-rose-500/20 border-rose-400/40 text-rose-300'
                               : 'bg-stone-800 border-stone-700 text-stone-300 hover:text-white'
-                          }`}
+                            }`}
                         >
                           {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
                         </button>
@@ -306,13 +301,12 @@ export const CommunityDockHUD: React.FC = () => {
               ? 'Đang bật Voice công cộng theo khoảng cách gần (Nhấn để tắt)'
               : 'Bật Micro Voice công cộng theo khoảng cách gần'
           }
-          className={`px-3 py-2 rounded-2xl border text-xs font-heading font-bold flex items-center gap-1.5 shadow-xl cursor-pointer transition ${
-            publicMicEnabled
+          className={`px-3 py-2 rounded-2xl border text-xs font-heading font-bold flex items-center gap-1.5 shadow-xl cursor-pointer transition ${publicMicEnabled
               ? isSelfSpeaking
                 ? 'bg-emerald-500 text-stone-950 border-emerald-200 ring-2 ring-emerald-300/60'
                 : 'bg-emerald-600/90 text-white border-emerald-300'
               : 'anime-glass-panel border-pink-400/40 text-stone-200 hover:text-white'
-          }`}
+            }`}
         >
           {publicMicEnabled ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
           <span className="hidden sm:inline">{publicMicEnabled ? 'Mic Gần: BẬT' : 'Mic Gần'}</span>
@@ -324,13 +318,12 @@ export const CommunityDockHUD: React.FC = () => {
           className="px-3.5 py-2 rounded-2xl anime-glass-panel border border-pink-400/40 hover:border-pink-300 text-xs font-heading font-bold text-pink-100 flex items-center gap-2 shadow-xl cursor-pointer transition"
         >
           <span
-            className={`w-2 h-2 rounded-full ${
-              connectionState === 'CONNECTED'
+            className={`w-2 h-2 rounded-full ${connectionState === 'CONNECTED'
                 ? 'bg-emerald-400'
                 : connectionState === 'CONNECTING'
                   ? 'bg-amber-400 animate-pulse'
                   : 'bg-stone-500'
-            }`}
+              }`}
           />
           <Users className="w-3.5 h-3.5 text-pink-300" />
           <span>

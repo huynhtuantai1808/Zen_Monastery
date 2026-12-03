@@ -14,10 +14,16 @@ import {
 } from 'lucide-react';
 import { useGameStore } from './store/gameStore';
 import { TopHeaderHUD } from './components/TopHeaderHUD';
+import { MobilePlayOverlay } from './components/MobilePlayOverlay';
 import { Zen3DWorld } from './canvas/Zen3DWorld';
 import { ZenModalFallback } from './components/lazy/ZenModalFallback';
 import { CommunityDockHUD } from './components/community/CommunityDockHUD';
 import { communitySessionService } from './community/application/CommunitySessionService';
+import { resolveBackButtonAction } from './canvas/domain/mobilePlayMode';
+import {
+  exitFullscreenAndUnlock,
+  useMobilePlayMode,
+} from './services/mobileViewportService';
 
 // Lazy-loaded secondary modals for code splitting & initial load performance
 const CharacterCreationModal = lazy(() => import('./components/CharacterCreationModal').then(m => ({ default: m.CharacterCreationModal })));
@@ -88,6 +94,95 @@ export default function App() {
   const [isBgmPlaying, setIsBgmPlaying] = useState<boolean>(soundEngine.getIsBgmPlaying());
 
   const [openWorldActivity, setOpenWorldActivity] = useState<'NONE' | 'SWEEP' | 'TEA' | 'DHARMA'>('NONE');
+  const [showPostExitBar, setShowPostExitBar] = useState<boolean>(false);
+  const [isExitedStandby, setIsExitedStandby] = useState<boolean>(false);
+
+  const {
+    profile: mobileProfile,
+    isFullscreen,
+    hasUserExited,
+    setHasUserExited,
+    dismissRotatePrompt,
+    requestEnterFullscreenLandscape,
+    requestExitFullscreen,
+  } = useMobilePlayMode();
+
+  // Tự động xin Full Màn Hình + Xoay Ngang khi người chơi truy cập trên điện thoại
+  useEffect(() => {
+    if (!mobileProfile.isPhoneViewport || hasUserExited || isFullscreen || isExitedStandby) {
+      return;
+    }
+
+    // Thử kích hoạt ngay khi mở link (hoạt động trực tiếp trên WebView/PWA/trình duyệt cho phép)
+    void requestEnterFullscreenLandscape();
+
+    // Dự phòng trên Chrome/Safari di động: tự động vào Full Màn Hình + Ngang ngay chạm đầu tiên
+    const handleFirstGesture = (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-no-auto-fullscreen="true"]')) {
+        return;
+      }
+      void requestEnterFullscreenLandscape();
+    };
+
+    window.addEventListener('pointerdown', handleFirstGesture, { once: true, capture: true });
+    return () => {
+      window.removeEventListener('pointerdown', handleFirstGesture, true);
+    };
+  }, [
+    mobileProfile.isPhoneViewport,
+    hasUserExited,
+    isFullscreen,
+    isExitedStandby,
+    requestEnterFullscreenLandscape,
+  ]);
+
+  const visiblePostExitBar = showPostExitBar && !isFullscreen;
+
+  const handleLeavePage = useCallback(() => {
+    void exitFullscreenAndUnlock();
+    setHasUserExited(true);
+    setShowPostExitBar(false);
+    if (window.history.length > 1 || Boolean(document.referrer)) {
+      window.history.back();
+      window.setTimeout(() => {
+        setIsExitedStandby(true);
+      }, 280);
+    } else {
+      setIsExitedStandby(true);
+    }
+  }, [setHasUserExited]);
+
+  const handleBackExit = useCallback(() => {
+    const plan = resolveBackButtonAction({
+      isFullscreen,
+      historyLength: window.history.length,
+      hasReferrer: Boolean(document.referrer),
+    });
+
+    if (plan.action === 'EXIT_FULLSCREEN') {
+      void requestExitFullscreen();
+      setShowPostExitBar(true);
+      return;
+    }
+
+    if (plan.action === 'HISTORY_BACK') {
+      handleLeavePage();
+      return;
+    }
+
+    void requestExitFullscreen();
+    setIsExitedStandby(true);
+  }, [isFullscreen, requestExitFullscreen, handleLeavePage]);
+
+  const handleToggleFullscreen = useCallback(() => {
+    if (isFullscreen) {
+      void requestExitFullscreen();
+    } else {
+      setShowPostExitBar(false);
+      void requestEnterFullscreenLandscape();
+    }
+  }, [isFullscreen, requestExitFullscreen, requestEnterFullscreenLandscape]);
 
   // Đồng bộ lớp `.low-fx` lên document.body để tắt backdrop-blur nặng khi bật Giao Diện Nhẹ
   useEffect(() => {
@@ -232,7 +327,7 @@ export default function App() {
   return (
     <div
       onClick={() => soundEngine.initContext()}
-      className={`relative w-screen h-screen overflow-hidden bg-stone-950 text-stone-100 select-none font-sans flex flex-col ${
+      className={`relative w-[100dvw] h-[100dvh] overflow-hidden bg-stone-950 text-stone-100 select-none font-sans flex flex-col ${
         performanceSettings.liteUi ? 'low-fx' : ''
       }`}
     >
@@ -247,6 +342,9 @@ export default function App() {
         isBgmPlaying={isBgmPlaying}
         isBellRinging={isBellRinging}
         ambientBellActive={ambientBellActive}
+        isFullscreen={isFullscreen}
+        isPhoneViewport={mobileProfile.isPhoneViewport}
+        isCompactLandscape={mobileProfile.isCompactLandscape}
         onToggleAmbientBell={() => setAmbientBellActive((prev) => !prev)}
         onOpenCharModal={() => setShowCharModal(true)}
         onOpenQuestModal={() => setShowQuestModal(true)}
@@ -272,6 +370,29 @@ export default function App() {
         onRingBell={triggerTempleBell}
         onDrinkTea={handleDrinkTea}
         onToggleMobileDrawer={() => setShowMobileDrawer((prev) => !prev)}
+        onBackExit={handleBackExit}
+        onToggleFullscreen={handleToggleFullscreen}
+      />
+
+      {/* LỚP ĐIỀU PHỐI FULLSCREEN NGANG & NÚT THOÁT CHO ĐIỆN THOẠI */}
+      <MobilePlayOverlay
+        profile={mobileProfile}
+        isFullscreen={isFullscreen}
+        hasUserExited={hasUserExited}
+        showPostExitBar={visiblePostExitBar}
+        isExitedStandby={isExitedStandby}
+        onEnterFullscreenLandscape={() => {
+          setShowPostExitBar(false);
+          void requestEnterFullscreenLandscape();
+        }}
+        onBackExit={handleBackExit}
+        onLeavePage={handleLeavePage}
+        onDismissRotatePrompt={dismissRotatePrompt}
+        onDismissPostExitBar={() => setShowPostExitBar(false)}
+        onResumeFromStandby={() => {
+          setIsExitedStandby(false);
+          void requestEnterFullscreenLandscape();
+        }}
       />
 
       {/* AUTO-SCALE PERFORMANCE NOTICE TOAST (T026) */}
