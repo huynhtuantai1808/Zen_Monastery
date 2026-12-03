@@ -28,6 +28,7 @@ export interface MapleTreeInstanceConfig {
 
 export interface MapleTreeEnsembleOptions {
   lightweight?: boolean;
+  deferLoadMs?: number;
   onLoaded?: () => void;
 }
 
@@ -357,6 +358,7 @@ export function createMapleTreeEnsemble(
   let isLightweight = Boolean(options.lightweight);
   let instancedGroup: THREE.Group | null = null;
   let gltfLoadRequested = false;
+  let deferTimerId: ReturnType<typeof setTimeout> | null = null;
 
   const ensureGltfLoaded = () => {
     if (gltfLoadRequested || isDisposed || isLightweight) return;
@@ -377,7 +379,18 @@ export function createMapleTreeEnsemble(
   };
 
   if (!isLightweight) {
-    ensureGltfLoaded();
+    const delayMs =
+      typeof options.deferLoadMs === 'number' && Number.isFinite(options.deferLoadMs) && options.deferLoadMs > 0
+        ? options.deferLoadMs
+        : 0;
+    if (delayMs > 0) {
+      deferTimerId = setTimeout(() => {
+        deferTimerId = null;
+        ensureGltfLoaded();
+      }, delayMs);
+    } else {
+      ensureGltfLoaded();
+    }
   }
 
   const setLightweightMode = (lightweight: boolean) => {
@@ -395,6 +408,10 @@ export function createMapleTreeEnsemble(
 
   const dispose = () => {
     isDisposed = true;
+    if (deferTimerId !== null) {
+      clearTimeout(deferTimerId);
+      deferTimerId = null;
+    }
     placeholder.traverse((child) => {
       if (child instanceof THREE.InstancedMesh || child instanceof THREE.Mesh) {
         child.geometry.dispose();

@@ -5,6 +5,7 @@ import { useGameStore } from '../store/gameStore';
 import type { CharacterAppearance } from '../types/game';
 import { loadChibiCharacter, disposeCachedFaceTextures } from '../services/characterLoader';
 import { preloadMonkVoiceAudio, stopAbbotVoice } from '../services/monkVoiceService';
+import { getInitialLoadBudget } from '../services/initialLoadBudgetService';
 import { preloadTueTamVoice, speakTueTamVoice, stopTueTamVoice } from '../services/tueTamVoiceService';
 import { useZenBridge, zenWorldBridge } from './bridge/zenWorldBridge';
 import { Zen3DOverlays } from './Zen3DOverlays';
@@ -1745,9 +1746,12 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     const monasteryPerimeterWalls = createMonasteryPerimeterWalls(perimeterMaterials);
     scene.add(monasteryPerimeterWalls);
 
+    const initialLoadBudget = getInitialLoadBudget(initialProfile.tier);
+
     // [PERIMETER MAPLE TREES - 26 CÂY PHONG CỔ THỤ VEN TƯỜNG BAO & CỔNG]
     const mapleEnsemble = createMapleTreeEnsemble({
-      lightweight: initialProfile.useLightweightTrees,
+      lightweight: initialProfile.useLightweightTrees || !initialLoadBudget.loadExternalMapleGltf,
+      deferLoadMs: initialLoadBudget.deferSecondaryGltfMs,
     });
     mapleEnsembleRef.current = mapleEnsemble;
     scene.add(mapleEnsemble.group);
@@ -1879,7 +1883,8 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       matLotusPlinth,
       matGold,
       nightLightsRef,
-      koiFishListRef
+      koiFishListRef,
+      { deferPagodaMs: initialLoadBudget.deferSecondaryGltfMs }
     );
     pondGroupRef.current = pondGroup;
     scene.add(pondGroup);
@@ -2184,14 +2189,16 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       pose: 'STAND' as 'STAND' | 'LIE_DOWN' | 'SIT_EDGE' | 'INCENSE_BOW',
       isMoving: false,
     };
-    communitySessionService.start(character, {
-      x: playerPosRef.current.x,
-      y: playerPosRef.current.y,
-      z: playerPosRef.current.z,
-      yaw: playerRotationRef.current,
-      pose: monkPoseRef.current,
-      isMoving: false,
-    });
+    const communityConnectTimerId = window.setTimeout(() => {
+      communitySessionService.start(character, {
+        x: playerPosRef.current.x,
+        y: playerPosRef.current.y,
+        z: playerPosRef.current.z,
+        yaw: playerRotationRef.current,
+        pose: monkPoseRef.current,
+        isMoving: false,
+      });
+    }, initialLoadBudget.deferCommunityConnectMs);
 
     // Destination Marker (Golden Lotus Ring) - Anti Z-fighting with polygonOffset & depthWrite: false
     const destGroup = new THREE.Group();
@@ -4396,6 +4403,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       shrineNpcData.dispose();
       mountainStairsData.dispose();
       remotePlayerPool.dispose();
+      window.clearTimeout(communityConnectTimerId);
       communitySessionService.stop();
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
       renderer.domElement.removeEventListener('contextmenu', handleContextMenu);

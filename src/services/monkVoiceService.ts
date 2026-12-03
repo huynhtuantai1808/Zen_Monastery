@@ -90,7 +90,7 @@ export function getOrCreateMonkAudio(): HTMLAudioElement | null {
 
   if (!monkAudio) {
     monkAudio = new Audio(INCENSE_BOW_CHANT_URL);
-    monkAudio.preload = 'auto';
+    monkAudio.preload = 'metadata';
 
     monkAudio.addEventListener('play', () => {
       isPlayingInternal = true;

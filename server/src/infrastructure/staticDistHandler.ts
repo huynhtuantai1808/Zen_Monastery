@@ -1,7 +1,13 @@
 import fs from 'node:fs';
-import type { ServerResponse } from 'node:http';
+import type { IncomingHttpHeaders, ServerResponse } from 'node:http';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { inspectHttpRequestTarget } from '../domain/securityPolicy';
+import {
+  isCompressibleExtension,
+  parseByteRangeHeader,
+  selectResponseEncoding,
+} from '../domain/staticAssetNegotiation';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -18,9 +24,12 @@ const MIME_TYPES: Record<string, string> = {
   '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav',
   '.ogg': 'audio/ogg',
+  '.webm': 'audio/webm',
   '.gltf': 'model/gltf+json',
   '.bin': 'application/octet-stream',
 };
+
+const MIN_COMPRESS_BYTES = 1024;
 
 export function getMimeType(filePath: string): string {
   const ext = path.extname(filePath).toLowerCase();
@@ -57,9 +66,11 @@ export function resolveSafeDistPath(distDir: string, rawUrl: string): string | n
 export function serveDistStaticFile(
   distDir: string,
   reqUrl: string,
-  res: ServerResponse
+  res: ServerResponse,
+  reqHeaders?: IncomingHttpHeaders,
+  method: string = 'GET'
 ): boolean {
-  const inspection = inspectHttpRequestTarget('GET', reqUrl);
+  const inspection = inspectHttpRequestTarget(method, reqUrl);
   if (!inspection.allowed) {
     res.writeHead(inspection.statusCode, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end(inspection.statusCode === 414 ? 'URI Too Long' : 'Forbidden');
@@ -75,26 +86,107 @@ export function serveDistStaticFile(
 
   const indexFile = path.join(path.resolve(distDir), 'index.html');
   let fileToSend: string | null = null;
+  let fileStat: fs.Stats | null = null;
 
-  if (fs.existsSync(target) && fs.statSync(target).isFile()) {
-    fileToSend = target;
-  } else if (
-    inspection.isSpaEligible &&
-    fs.existsSync(indexFile) &&
-    fs.statSync(indexFile).isFile()
-  ) {
-    fileToSend = indexFile;
+  if (fs.existsSync(target)) {
+    const targetStat = fs.statSync(target);
+    if (targetStat.isFile()) {
+      fileToSend = target;
+      fileStat = targetStat;
+    }
   }
 
-  if (!fileToSend) {
+  if (!fileToSend && inspection.isSpaEligible && fs.existsSync(indexFile)) {
+    const idxStat = fs.statSync(indexFile);
+    if (idxStat.isFile()) {
+      fileToSend = indexFile;
+      fileStat = idxStat;
+    }
+  }
+
+  if (!fileToSend || !fileStat) {
     return false;
   }
 
-  const isHtml = fileToSend.endsWith('.html');
-  res.writeHead(200, {
-    'Content-Type': getMimeType(fileToSend),
-    'Cache-Control': isHtml ? 'no-cache' : 'public, max-age=31536000, immutable',
-  });
+  const ext = path.extname(fileToSend).toLowerCase();
+  const isHtml = ext === '.html';
+  const cacheControl = isHtml ? 'no-cache' : 'public, max-age=31536000, immutable';
+  const contentType = getMimeType(fileToSend);
+  const isHead = method.toUpperCase() === 'HEAD';
+
+  const range = parseByteRangeHeader(reqHeaders?.range, fileStat.size);
+  if (range.kind === 'UNSATISFIABLE') {
+    res.writeHead(416, {
+      'Accept-Ranges': 'bytes',
+      'Content-Range': `bytes */${fileStat.size}`,
+    });
+    res.end();
+    return true;
+  }
+
+  if (range.kind === 'SATISFIABLE') {
+    res.writeHead(206, {
+      'Content-Type': contentType,
+      'Cache-Control': cacheControl,
+      'Accept-Ranges': 'bytes',
+      'Content-Range': `bytes ${range.start}-${range.end}/${fileStat.size}`,
+      'Content-Length': String(range.length),
+    });
+    if (isHead) {
+      res.end();
+      return true;
+    }
+    fs.createReadStream(fileToSend, { start: range.start, end: range.end }).pipe(res);
+    return true;
+  }
+
+  const encoding =
+    fileStat.size >= MIN_COMPRESS_BYTES
+      ? selectResponseEncoding(reqHeaders?.['accept-encoding'], ext)
+      : 'identity';
+
+  const headers: Record<string, string> = {
+    'Content-Type': contentType,
+    'Cache-Control': cacheControl,
+    'Accept-Ranges': 'bytes',
+  };
+
+  if (isCompressibleExtension(ext)) {
+    headers.Vary = 'Accept-Encoding';
+  }
+
+  if (encoding === 'br') {
+    headers['Content-Encoding'] = 'br';
+    res.writeHead(200, headers);
+    if (isHead) {
+      res.end();
+      return true;
+    }
+    const compressor = zlib.createBrotliCompress({
+      params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 },
+    });
+    fs.createReadStream(fileToSend).pipe(compressor).pipe(res);
+    return true;
+  }
+
+  if (encoding === 'gzip') {
+    headers['Content-Encoding'] = 'gzip';
+    res.writeHead(200, headers);
+    if (isHead) {
+      res.end();
+      return true;
+    }
+    const compressor = zlib.createGzip({ level: 6 });
+    fs.createReadStream(fileToSend).pipe(compressor).pipe(res);
+    return true;
+  }
+
+  headers['Content-Length'] = String(fileStat.size);
+  res.writeHead(200, headers);
+  if (isHead) {
+    res.end();
+    return true;
+  }
   fs.createReadStream(fileToSend).pipe(res);
   return true;
 }

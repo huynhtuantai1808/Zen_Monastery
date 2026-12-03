@@ -45,7 +45,7 @@ async function bootstrap() {
     }
 
     if (serveStatic && (req.method === 'GET' || req.method === 'HEAD')) {
-      if (serveDistStaticFile(DIST_DIR, req.url ?? '/', res)) {
+      if (serveDistStaticFile(DIST_DIR, req.url ?? '/', res, req.headers, req.method)) {
         return;
       }
     }

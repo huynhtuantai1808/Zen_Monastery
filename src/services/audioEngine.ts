@@ -74,7 +74,7 @@ class ZenAudioEngine {
     try {
       this.bgmAudio = new Audio(this.bgmUrl);
       this.bgmAudio.loop = true;
-      this.bgmAudio.preload = 'auto';
+      this.bgmAudio.preload = 'none';
       this.bgmAudio.volume = this.isMuted ? 0 : this.bgmVolume;
 
       this.bgmAudio.addEventListener('play', () => {
@@ -150,14 +150,13 @@ class ZenAudioEngine {
     }
   }
 
-  public registerAutoplayOnFirstGesture() {
+  public registerAutoplayOnFirstGesture(autoStartBgm: boolean = true) {
     if (this.hasRegisteredGesture || typeof window === 'undefined') return;
     this.hasRegisteredGesture = true;
 
     const onFirstUserGesture = () => {
       this.initContext();
-      this.initBGM();
-      if (this.bgmAudio && !this.isMuted && !this.isBgmPlaying) {
+      if (autoStartBgm && !this.isMuted && !this.isBgmPlaying) {
         this.playBGM();
       }
       window.removeEventListener('pointerdown', onFirstUserGesture);

@@ -15,12 +15,17 @@ export interface KoiFishData {
  * Tôn tạo và khởi tạo toàn bộ cụm kiến trúc Hồ Sen Bích Ngọc & Chùa Một Cột (Liên Hoa Đài)
  * Vị trí trung tâm scene: X = -26, Z = 36
  */
+export interface LotusPondEnsembleOptions {
+  deferPagodaMs?: number;
+}
+
 export function createLotusPondEnsemble(
   matStoneGrey: THREE.Material,
   matLotusPlinth: THREE.Material,
   matGold: THREE.Material,
   nightLightsRef: React.MutableRefObject<THREE.PointLight[]>,
-  koiFishListRef: React.MutableRefObject<KoiFishData[]>
+  koiFishListRef: React.MutableRefObject<KoiFishData[]>,
+  options?: LotusPondEnsembleOptions
 ): THREE.Group {
   const pondGroup = new THREE.Group();
   pondGroup.position.set(-26, 0, 36);
@@ -185,48 +190,62 @@ export function createLotusPondEnsemble(
   // =========================================================================
   // 3. TÔN TẠO MÔ HÌNH CHÙA MỘT CỘT (LIÊN HOA ĐÀI)
   // =========================================================================
-  try {
-    const gltfLoader = new GLTFLoader();
-    gltfLoader.load(
-      '/models/one-pillar-pagoda/scene.gltf',
-      (gltf: GLTF) => {
-        const pagoda = gltf.scene;
-        const box = new THREE.Box3().setFromObject(pagoda);
-        const size = box.getSize(new THREE.Vector3());
-        const center = box.getCenter(new THREE.Vector3());
+  const loadPagodaGltf = () => {
+    try {
+      const gltfLoader = new GLTFLoader();
+      gltfLoader.load(
+        '/models/one-pillar-pagoda/scene.gltf',
+        (gltf: GLTF) => {
+          const pagoda = gltf.scene;
+          const box = new THREE.Box3().setFromObject(pagoda);
+          const size = box.getSize(new THREE.Vector3());
+          const center = box.getCenter(new THREE.Vector3());
 
-        // Chiều cao chuẩn 10.8m uy nghiêm giữa lòng hồ sen
-        const targetH = 10.8;
-        const s = targetH / (size.y || 1);
-        pagoda.scale.setScalar(s);
-        pagoda.position.set(-center.x * s, -box.min.y * s + 0.05, -center.z * s);
-        pagoda.rotation.y = 0; // Bậc thang rồng hướng thẳng bờ Đông nối trực tiếp vào cầu đá
+          // Chiều cao chuẩn 10.8m uy nghiêm giữa lòng hồ sen
+          const targetH = 10.8;
+          const s = targetH / (size.y || 1);
+          pagoda.scale.setScalar(s);
+          pagoda.position.set(-center.x * s, -box.min.y * s + 0.05, -center.z * s);
+          pagoda.rotation.y = 0; // Bậc thang rồng hướng thẳng bờ Đông nối trực tiếp vào cầu đá
 
-        pagoda.traverse((child: THREE.Object3D) => {
-          if ((child as THREE.Mesh).isMesh) {
-            const m = child as THREE.Mesh;
-            m.castShadow = true;
-            m.receiveShadow = true;
-            if (m.material) {
-              const mat = m.material as THREE.MeshStandardMaterial;
-              mat.roughness = 0.55;
-              mat.metalness = 0.08;
-              if (mat.map) {
-                mat.map.colorSpace = THREE.SRGBColorSpace;
+          pagoda.traverse((child: THREE.Object3D) => {
+            if ((child as THREE.Mesh).isMesh) {
+              const m = child as THREE.Mesh;
+              m.castShadow = true;
+              m.receiveShadow = true;
+              if (m.material) {
+                const mat = m.material as THREE.MeshStandardMaterial;
+                mat.roughness = 0.55;
+                mat.metalness = 0.08;
+                if (mat.map) {
+                  mat.map.colorSpace = THREE.SRGBColorSpace;
+                }
               }
             }
-          }
-        });
+          });
 
-        pondGroup.add(pagoda);
-      },
-      undefined,
-      (err: unknown) => {
-        console.error('Không thể tải mô hình Chùa Một Cột:', err);
-      }
-    );
-  } catch (err) {
-    console.error('Lỗi nạp mô hình Chùa Một Cột:', err);
+          pondGroup.add(pagoda);
+        },
+        undefined,
+        (err: unknown) => {
+          console.error('Không thể tải mô hình Chùa Một Cột:', err);
+        }
+      );
+    } catch (err) {
+      console.error('Lỗi nạp mô hình Chùa Một Cột:', err);
+    }
+  };
+
+  const deferMs =
+    typeof options?.deferPagodaMs === 'number' &&
+    Number.isFinite(options.deferPagodaMs) &&
+    options.deferPagodaMs > 0
+      ? options.deferPagodaMs
+      : 0;
+  if (deferMs > 0) {
+    setTimeout(loadPagodaGltf, deferMs);
+  } else {
+    loadPagodaGltf();
   }
 
   // =========================================================================

@@ -15,17 +15,18 @@ import {
 import { useGameStore } from './store/gameStore';
 import { TopHeaderHUD } from './components/TopHeaderHUD';
 import { MobilePlayOverlay } from './components/MobilePlayOverlay';
-import { Zen3DWorld } from './canvas/Zen3DWorld';
 import { ZenModalFallback } from './components/lazy/ZenModalFallback';
-import { CommunityDockHUD } from './components/community/CommunityDockHUD';
 import { communitySessionService } from './community/application/CommunitySessionService';
 import { resolveBackButtonAction } from './canvas/domain/mobilePlayMode';
+import { getInitialLoadBudget } from './services/initialLoadBudgetService';
 import {
   exitFullscreenAndUnlock,
   useMobilePlayMode,
 } from './services/mobileViewportService';
 
-// Lazy-loaded secondary modals for code splitting & initial load performance
+// Lazy-loaded heavy 3D world, community HUD, and secondary modals for fast first paint
+const Zen3DWorld = lazy(() => import('./canvas/Zen3DWorld').then(m => ({ default: m.Zen3DWorld })));
+const CommunityDockHUD = lazy(() => import('./components/community/CommunityDockHUD').then(m => ({ default: m.CommunityDockHUD })));
 const CharacterCreationModal = lazy(() => import('./components/CharacterCreationModal').then(m => ({ default: m.CharacterCreationModal })));
 const GraphicsSettingsModal = lazy(() => import('./components/GraphicsSettingsModal').then(m => ({ default: m.GraphicsSettingsModal })));
 const SweepingModal = lazy(() => import('./components/SweepingModal').then(m => ({ default: m.SweepingModal })));
@@ -39,7 +40,7 @@ const CalligraphyModal = lazy(() => import('./components/CalligraphyModal').then
 const ZenQuestModal = lazy(() => import('./components/ZenQuestModal').then(m => ({ default: m.ZenQuestModal })));
 import { ZEN_QUESTS, type ZenQuestItem } from './data/zenQuests';
 import { soundEngine } from './services/audioEngine';
-import { preloadMonkVoiceAudio, cancelLegacySpeechSynthesis } from './services/monkVoiceService';
+import { cancelLegacySpeechSynthesis } from './services/monkVoiceService';
 
 interface FloatingText {
   id: number;
@@ -192,37 +193,19 @@ export default function App() {
     };
   }, [performanceSettings.liteUi]);
 
-  // Khởi tạo audio & BGM listeners (trì hoãn nạp voice nặng để vào cảnh 3D tức thì)
+  // Khởi tạo audio & BGM listeners theo ngân sách lần đầu truy cập (chỉ tải BGM khi có thao tác người dùng)
   useEffect(() => {
     cancelLegacySpeechSynthesis();
-    soundEngine.registerAutoplayOnFirstGesture();
-    soundEngine.playBGM();
-
-    let idleHandle: number | null = null;
-    let timerHandle: ReturnType<typeof setTimeout> | null = null;
-    const winWithIdle = window as Window & {
-      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-      cancelIdleCallback?: (id: number) => void;
-    };
-    if (typeof winWithIdle.requestIdleCallback === 'function') {
-      idleHandle = winWithIdle.requestIdleCallback(() => preloadMonkVoiceAudio(), { timeout: 3000 });
-    } else {
-      timerHandle = setTimeout(() => preloadMonkVoiceAudio(), 2500);
-    }
+    const budget = getInitialLoadBudget(performanceSettings.quality);
+    soundEngine.registerAutoplayOnFirstGesture(budget.allowBgmAutoStartOnGesture);
 
     const unsub = soundEngine.addBgmListener((playing) => {
       setIsBgmPlaying(playing);
     });
     return () => {
       unsub();
-      if (idleHandle !== null && typeof winWithIdle.cancelIdleCallback === 'function') {
-        winWithIdle.cancelIdleCallback(idleHandle);
-      }
-      if (timerHandle !== null) {
-        clearTimeout(timerHandle);
-      }
     };
-  }, []);
+  }, [performanceSettings.quality]);
 
   const spawnFloatingText = useCallback((text: string, color = 'text-amber-300', x = 50, y = 50) => {
     const id = Date.now() + Math.random();
@@ -535,32 +518,34 @@ export default function App() {
           2. NỘI DUNG CHÍNH: KHÔNG GIAN CỘNG ĐỒNG 3D SƠN TỰ DUY NHẤT
           ========================================================= */}
       <main className="relative flex-1 w-full h-full overflow-hidden">
-        <Zen3DWorld
-          character={character}
-          level={effectiveLevel}
-          timePhase={timePhase}
-          isRaining={isRaining}
-          onOpenSweeping={() => {
-            setTimePhase('MORNING');
-            setOpenWorldActivity('SWEEP');
-          }}
-          onOpenTeaHouse={() => {
-            setTimePhase('AFTERNOON');
-            setOpenWorldActivity('TEA');
-          }}
-          onOpenDharma={() => {
-            setTimePhase('EVENING');
-            setOpenWorldActivity('DHARMA');
-          }}
-          onOpenWoodChopping={() => setActiveQuestModal('CHOP_WOOD')}
-          onOpenWaterCarrying={() => setActiveQuestModal('CARRY_WATER')}
-          onOpenAltarCleaning={() => setActiveQuestModal('CLEAN_ALTAR')}
-          onOpenCharity={() => setActiveQuestModal('CHARITY')}
-          onOpenCalligraphy={() => setActiveQuestModal('CALLIGRAPHY')}
-          onAddMerit={(amount, x, y, label) => addMerit(amount, x, y, label)}
-          spendStamina={spendStaminaHandler}
-        />
-        <CommunityDockHUD />
+        <Suspense fallback={<ZenModalFallback message="Đang khai mở không gian Chùa Sơn Tự 3D..." />}>
+          <Zen3DWorld
+            character={character}
+            level={effectiveLevel}
+            timePhase={timePhase}
+            isRaining={isRaining}
+            onOpenSweeping={() => {
+              setTimePhase('MORNING');
+              setOpenWorldActivity('SWEEP');
+            }}
+            onOpenTeaHouse={() => {
+              setTimePhase('AFTERNOON');
+              setOpenWorldActivity('TEA');
+            }}
+            onOpenDharma={() => {
+              setTimePhase('EVENING');
+              setOpenWorldActivity('DHARMA');
+            }}
+            onOpenWoodChopping={() => setActiveQuestModal('CHOP_WOOD')}
+            onOpenWaterCarrying={() => setActiveQuestModal('CARRY_WATER')}
+            onOpenAltarCleaning={() => setActiveQuestModal('CLEAN_ALTAR')}
+            onOpenCharity={() => setActiveQuestModal('CHARITY')}
+            onOpenCalligraphy={() => setActiveQuestModal('CALLIGRAPHY')}
+            onAddMerit={(amount, x, y, label) => addMerit(amount, x, y, label)}
+            spendStamina={spendStaminaHandler}
+          />
+          <CommunityDockHUD />
+        </Suspense>
       </main>
 
       {/* =========================================================
