@@ -48,7 +48,7 @@ export function isPointObstructed(
   // Strict pond boundaries check
   if (px <= -12.0 && px >= -41.0 && pz >= 21.5 && pz <= 50.5) {
     if (px < -23.6) return true;
-    if (!(pz >= 34.0 && pz <= 38.0 && px >= -18.5)) {
+    if (!(pz >= 34.0 && pz <= 38.0 && px >= -20.0)) {
       return true;
     }
   }

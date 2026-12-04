@@ -8,7 +8,6 @@ import {
   Volume2,
   VolumeX,
   BookOpen,
-  Coffee,
   Heart,
   Flame,
   Sliders,
@@ -43,7 +42,7 @@ interface TopHeaderHUDProps {
   onToggleRain: () => void;
   onChangeTimePhase: (phase: 'MORNING' | 'AFTERNOON' | 'EVENING') => void;
   onRingBell: () => void;
-  onDrinkTea: () => void;
+  onDrinkTea?: () => void;
   onToggleMobileDrawer: () => void;
   onBackExit: () => void;
   onToggleFullscreen?: () => void;
@@ -69,7 +68,6 @@ export const TopHeaderHUD: React.FC<TopHeaderHUDProps> = ({
   onToggleRain,
   onChangeTimePhase,
   onRingBell,
-  onDrinkTea,
   onToggleMobileDrawer,
   onBackExit,
   onToggleFullscreen,
@@ -87,30 +85,25 @@ export const TopHeaderHUD: React.FC<TopHeaderHUDProps> = ({
   return (
     <header
       className={`absolute top-0 left-0 right-0 z-30 pointer-events-none zen-safe-top zen-safe-x zen-landscape-top-bar ${
-        isCompactLandscape ? 'py-1' : 'p-2 sm:p-4'
+        isCompactLandscape ? 'px-2 py-1' : 'px-2.5 py-1.5 sm:px-4 sm:py-2'
       }`}
     >
       <div
-        className={`max-w-7xl mx-auto bg-stone-900/90 backdrop-blur-xl border border-amber-500/30 shadow-2xl pointer-events-auto flex items-center justify-between gap-1.5 sm:gap-4 ${
-          isCompactLandscape
-            ? 'px-2.5 py-1 rounded-2xl'
-            : 'px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl sm:rounded-3xl'
+        className={`max-w-7xl mx-auto bg-stone-900/90 backdrop-blur-xl border border-amber-500/30 shadow-2xl pointer-events-auto flex items-center justify-between gap-2 sm:gap-3 ${
+          isCompactLandscape ? 'px-2.5 py-1 rounded-2xl' : 'px-3 py-1.5 sm:px-4 rounded-2xl'
         }`}
       >
-
-        {/* LEFT: Nút Back Thoát + Nhân vật & Cấp độ */}
-        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+        {/* LEFT: Nút Thoát + Chân Dung & Pháp Danh (1 dòng gọn, không xuống dòng vỡ khung) */}
+        <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             data-no-auto-fullscreen="true"
             onClick={onBackExit}
             aria-label={isFullscreen ? 'Thoát toàn màn hình hoặc quay lại' : 'Quay lại hoặc thoát trò chơi'}
             title={isFullscreen ? 'Thoát toàn màn hình / Quay lại' : 'Quay lại / Thoát'}
-            className={`zen-touch-target rounded-xl border border-rose-400/50 bg-rose-950/75 hover:bg-rose-900/90 text-rose-100 font-heading font-bold text-xs flex items-center justify-center gap-1 transition cursor-pointer shrink-0 shadow-md ${
-              isCompactLandscape ? 'px-2 py-1' : 'px-2.5 py-1.5'
-            }`}
+            className="zen-touch-target h-8 px-2.5 rounded-xl border border-rose-400/50 bg-rose-950/75 hover:bg-rose-900/90 text-rose-100 font-heading font-bold text-xs flex items-center justify-center gap-1 transition cursor-pointer shrink-0 whitespace-nowrap shadow-md"
           >
-            <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             {(isPhoneViewport || isFullscreen) && (
               <span className="hidden xs:inline sm:inline">Thoát</span>
             )}
@@ -118,57 +111,41 @@ export const TopHeaderHUD: React.FC<TopHeaderHUDProps> = ({
 
           <button
             onClick={onOpenCharModal}
-            title="Nhấn để tùy biến ngoại hình và pháp danh"
-            className={`relative group p-0.5 sm:p-1 rounded-xl sm:rounded-2xl border-2 border-amber-400/60 hover:border-amber-300 transition-all cursor-pointer shadow-lg bg-stone-950/80 flex items-center justify-center overflow-hidden shrink-0 ${
-              isCompactLandscape ? 'w-8 h-8' : 'w-9 h-9 sm:w-12 sm:h-12'
-            }`}
+            title="Nhấn để tùy biến ngoại hình, pháp phục và pháp danh"
+            className="relative group w-8 h-8 sm:w-9 sm:h-9 p-0.5 rounded-xl border-2 border-amber-400/60 hover:border-amber-300 transition-all cursor-pointer shadow-lg bg-stone-950/80 flex items-center justify-center overflow-hidden shrink-0"
           >
-            <div className="scale-75 sm:scale-90 -translate-y-3 flex items-center justify-center">
-              <ZenCharacterSprite character={character} pose="idle" showNameTag={false} scale={0.38} />
+            <div className="scale-70 -translate-y-2.5 flex items-center justify-center">
+              <ZenCharacterSprite character={character} pose="idle" showNameTag={false} scale={0.36} />
             </div>
-            <span className="absolute -bottom-0.5 -right-0.5 px-1 py-0.1 sm:px-1.5 sm:py-0.2 bg-amber-500 text-stone-950 font-bold text-[8px] sm:text-[9px] rounded-tl-md border-t border-l border-stone-900">
+            <span className="absolute -bottom-0.5 -right-0.5 px-1 py-0.5 bg-amber-500 text-stone-950 font-bold text-[8px] leading-none rounded-tl-md border-t border-l border-stone-900">
               Lv.{level}
             </span>
           </button>
 
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <span className="font-heading font-bold text-amber-100 text-xs sm:text-base truncate max-w-[90px] xs:max-w-[130px] sm:max-w-none">
-                {character.name}
-              </span>
-              <span className="text-[9px] sm:text-[11px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/30 font-serif hidden xs:inline-block">
-                {stats.title}
-              </span>
-            </div>
-            <div className="text-[10px] text-stone-400 font-serif hidden md:block">
-              Pháp phục:{' '}
-              <span className="text-amber-300">
-                {character.robeColor === 'lam'
-                  ? 'Đồ Lam Phật Tử'
-                  : character.robeColor === 'nau'
-                    ? 'Nâu Sồng Thiền Môn'
-                    : character.robeColor === 'xam'
-                      ? 'Xám Khói Thiền Tịnh'
-                      : 'Bạch Y Thuần Khiết'}
-              </span>
-            </div>
+          <div className="min-w-0 flex items-center gap-1.5">
+            <span className="font-heading font-bold text-amber-100 text-xs sm:text-sm whitespace-nowrap truncate max-w-[110px] sm:max-w-[160px]">
+              {character.name}
+            </span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/30 font-serif whitespace-nowrap hidden 2xl:inline-block shrink-0">
+              {stats.title}
+            </span>
           </div>
         </div>
 
-        {/* CENTER: CHỈ SỐ (Đầy đủ trên PC/Laptop, Mini-Badge trên Mobile) */}
-        {/* Desktop/Tablet Stats */}
-        <div className="hidden md:flex items-center gap-4 lg:gap-6">
-          {/* Công Đức */}
-          <div className="w-24 lg:w-36">
-            <div className="flex justify-between text-xs mb-1">
+        {/* CENTER: CHỈ SỐ THÂN TÂM (Gọn gàng, đồng bộ kích thước) */}
+        <div className="hidden md:flex items-center gap-3 xl:gap-4 shrink-0">
+          {/* Phước Báu */}
+          <div className="w-24 xl:w-28 shrink-0">
+            <div className="flex items-center justify-between text-[11px] mb-1 whitespace-nowrap gap-1">
               <span className="text-amber-300 font-serif font-medium flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5" /> Phước Báu
+                <Sparkles className="w-3 h-3 shrink-0" />
+                <span>Phước Báu</span>
               </span>
-              <span className="text-stone-300 font-mono text-[11px]">
+              <span className="text-stone-300 font-mono text-[10px]">
                 {merit}/{maxMeritForLevel}
               </span>
             </div>
-            <div className="w-full h-2 bg-stone-800 rounded-full overflow-hidden">
+            <div className="w-full h-1.5 bg-stone-800 rounded-full overflow-hidden">
               <div
                 className="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-500"
                 style={{ width: `${Math.min(100, (merit / maxMeritForLevel) * 100)}%` }}
@@ -177,46 +154,40 @@ export const TopHeaderHUD: React.FC<TopHeaderHUDProps> = ({
           </div>
 
           {/* Tâm Lực */}
-          <div className="w-24 lg:w-36">
-            <div className="flex justify-between text-xs mb-1">
+          <div className="w-24 xl:w-28 shrink-0">
+            <div className="flex items-center justify-between text-[11px] mb-1 whitespace-nowrap gap-1">
               <span className="text-emerald-300 font-serif font-medium flex items-center gap-1">
-                <Heart className="w-3.5 h-3.5" /> Tâm Lực
+                <Heart className="w-3 h-3 shrink-0" />
+                <span>Tâm Lực</span>
               </span>
-              <span className="text-stone-300 font-mono text-[11px]">{stamina}/100</span>
+              <span className="text-stone-300 font-mono text-[10px]">{stamina}/100</span>
             </div>
-            <div className="w-full h-2 bg-stone-800 rounded-full overflow-hidden">
+            <div className="w-full h-1.5 bg-stone-800 rounded-full overflow-hidden">
               <div
-                className={`h-full transition-all duration-300 ${stamina > 30 ? 'bg-gradient-to-r from-emerald-500 to-teal-300' : 'bg-rose-500 animate-pulse'
-                  }`}
+                className={`h-full transition-all duration-300 ${
+                  stamina > 30 ? 'bg-gradient-to-r from-emerald-500 to-teal-300' : 'bg-rose-500 animate-pulse'
+                }`}
                 style={{ width: `${stamina}%` }}
               />
             </div>
           </div>
 
-          {/* Thưởng Trà */}
-          <button
-            onClick={onDrinkTea}
-            title="Uống chén trà ấm hồi phục 35 Tâm Lực"
-            className="px-2.5 py-1.5 rounded-xl bg-teal-950/80 hover:bg-teal-900 border border-teal-500/40 text-teal-200 text-xs flex items-center gap-1.5 transition cursor-pointer font-serif"
-          >
-            <Coffee className="w-3.5 h-3.5 text-teal-300" />
-            <span>Thưởng Trà</span>
-          </button>
-
           {/* Định Lực Buff */}
           <div
-            className={`px-2 py-1 rounded-xl border flex items-center gap-1.5 transition ${hasEnlightenmentBuff
-              ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-sm'
-              : 'bg-stone-900 border-stone-800 text-stone-400'
-              }`}
+            title="Hệ số Định Lực cộng hưởng Phước Báu"
+            className={`h-8 px-2.5 rounded-xl border flex items-center gap-1 transition whitespace-nowrap shrink-0 ${
+              hasEnlightenmentBuff
+                ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-sm'
+                : 'bg-stone-950/80 border-stone-800 text-stone-400'
+            }`}
           >
-            <Flame className={`w-3.5 h-3.5 ${hasEnlightenmentBuff ? 'text-amber-300 animate-bounce' : 'text-stone-500'}`} />
+            <Flame className={`w-3.5 h-3.5 shrink-0 ${hasEnlightenmentBuff ? 'text-amber-300 animate-bounce' : 'text-stone-500'}`} />
             <span className="text-xs font-serif font-semibold">x{focusBuff.toFixed(1)}</span>
           </div>
         </div>
 
         {/* Mobile Mini Stats Pill */}
-        <div className="flex md:hidden items-center gap-2 bg-stone-950/70 px-2.5 py-1 rounded-xl border border-stone-800 text-[10px] font-mono">
+        <div className="flex md:hidden items-center gap-1.5 bg-stone-950/70 px-2.5 h-8 rounded-xl border border-stone-800 text-[10px] font-mono whitespace-nowrap shrink-0">
           <span className="text-amber-300 font-bold flex items-center gap-0.5">✨{merit}</span>
           <span className="text-stone-600">|</span>
           <span className={`font-bold flex items-center gap-0.5 ${stamina > 30 ? 'text-emerald-300' : 'text-rose-400 animate-pulse'}`}>
@@ -224,13 +195,13 @@ export const TopHeaderHUD: React.FC<TopHeaderHUDProps> = ({
           </span>
         </div>
 
-        {/* RIGHT: ACTIONS & CONTROLS */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          {/* Cài đặt Đồ Họa & Hiệu Năng */}
+        {/* RIGHT: HỆ THỐNG, THỜI TIẾT & TÙY CHỌN */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* Đồ Họa & Hiệu Năng */}
           <button
             onClick={onOpenGraphicsModal}
             title="Cài Đặt Đồ Họa & Hiệu Năng (Tiết Kiệm / Cân Bằng / Sắc Nét)"
-            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl border font-serif text-[11px] sm:text-xs flex items-center gap-1.5 cursor-pointer transition shadow-md ${
+            className={`h-8 px-2.5 rounded-xl border font-serif text-[11px] flex items-center gap-1.5 cursor-pointer transition shadow-md whitespace-nowrap shrink-0 ${
               perfTier === 'HIGH'
                 ? 'bg-amber-500/20 border-amber-400/60 text-amber-200 hover:bg-amber-500/30'
                 : perfTier === 'BALANCED'
@@ -238,42 +209,47 @@ export const TopHeaderHUD: React.FC<TopHeaderHUDProps> = ({
                   : 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200 hover:bg-emerald-500/30'
             }`}
           >
-            <Sliders className="w-3.5 h-3.5" />
-            <span className="font-semibold hidden xs:inline">
-              {perfTier === 'HIGH'
-                ? 'Đồ Họa: Sắc Nét ✨'
-                : perfTier === 'BALANCED'
-                  ? 'Đồ Họa: Cân Bằng'
-                  : 'Đồ Họa: Tiết Kiệm ⚡'}
+            <Sliders className="w-3.5 h-3.5 shrink-0" />
+            <span className="font-semibold hidden sm:inline">
+              {perfTier === 'HIGH' ? 'Sắc Nét' : perfTier === 'BALANCED' ? 'Cân Bằng' : 'Tiết Kiệm'}
             </span>
           </button>
 
-          {/* Desktop Extended Controls */}
-          <div className="hidden lg:flex items-center gap-1.5">
+          {/* Desktop Atmosphere & Audio Group */}
+          <div className="hidden lg:flex items-center gap-1.5 shrink-0">
             {/* Chuyển buổi */}
-            <div className="flex bg-stone-950/90 p-1 rounded-xl border border-stone-800">
+            <div className="flex items-center bg-stone-950/90 h-8 p-0.5 rounded-xl border border-stone-800 shrink-0">
               <button
                 onClick={() => onChangeTimePhase('MORNING')}
-                className={`px-2 py-0.5 rounded-lg text-xs font-serif flex items-center gap-1 cursor-pointer transition ${timePhase === 'MORNING' ? 'bg-amber-500/30 text-amber-200 border border-amber-400/40 font-bold' : 'text-stone-400'
-                  }`}
+                className={`h-7 px-2 rounded-lg text-[11px] font-serif flex items-center gap-1 cursor-pointer transition whitespace-nowrap ${
+                  timePhase === 'MORNING'
+                    ? 'bg-amber-500/30 text-amber-200 border border-amber-400/40 font-bold'
+                    : 'text-stone-400 hover:text-stone-200'
+                }`}
               >
-                <Sun className="w-3 h-3" />
+                <Sun className="w-3 h-3 shrink-0" />
                 <span>Sáng</span>
               </button>
               <button
                 onClick={() => onChangeTimePhase('AFTERNOON')}
-                className={`px-2 py-0.5 rounded-lg text-xs font-serif flex items-center gap-1 cursor-pointer transition ${timePhase === 'AFTERNOON' ? 'bg-orange-500/30 text-orange-200 border border-orange-400/40 font-bold' : 'text-stone-400'
-                  }`}
+                className={`h-7 px-2 rounded-lg text-[11px] font-serif flex items-center gap-1 cursor-pointer transition whitespace-nowrap ${
+                  timePhase === 'AFTERNOON'
+                    ? 'bg-orange-500/30 text-orange-200 border border-orange-400/40 font-bold'
+                    : 'text-stone-400 hover:text-stone-200'
+                }`}
               >
-                <Sunset className="w-3 h-3" />
+                <Sunset className="w-3 h-3 shrink-0" />
                 <span>Chiều</span>
               </button>
               <button
                 onClick={() => onChangeTimePhase('EVENING')}
-                className={`px-2 py-0.5 rounded-lg text-xs font-serif flex items-center gap-1 cursor-pointer transition ${timePhase === 'EVENING' ? 'bg-indigo-500/30 text-indigo-200 border border-indigo-400/40 font-bold' : 'text-stone-400'
-                  }`}
+                className={`h-7 px-2 rounded-lg text-[11px] font-serif flex items-center gap-1 cursor-pointer transition whitespace-nowrap ${
+                  timePhase === 'EVENING'
+                    ? 'bg-indigo-500/30 text-indigo-200 border border-indigo-400/40 font-bold'
+                    : 'text-stone-400 hover:text-stone-200'
+                }`}
               >
-                <Moon className="w-3 h-3" />
+                <Moon className="w-3 h-3 shrink-0" />
                 <span>Tối</span>
               </button>
             </div>
@@ -282,57 +258,68 @@ export const TopHeaderHUD: React.FC<TopHeaderHUDProps> = ({
             <button
               onClick={onToggleRain}
               title="Bật/Tắt hiệu ứng Mưa Thiền"
-              className={`p-2 rounded-xl border transition cursor-pointer ${isRaining ? 'bg-sky-500/20 border-sky-400 text-sky-200' : 'bg-stone-900 border-stone-800 text-stone-400'
-                }`}
+              className={`w-8 h-8 rounded-xl border transition cursor-pointer flex items-center justify-center shrink-0 ${
+                isRaining
+                  ? 'bg-sky-500/20 border-sky-400 text-sky-200'
+                  : 'bg-stone-900 border-stone-800 text-stone-400 hover:text-stone-200'
+              }`}
             >
-              <CloudRain className="w-4 h-4" />
+              <CloudRain className="w-3.5 h-3.5" />
             </button>
 
-            {/* Chuông Chùa Vang Vẳng */}
+            {/* Thỉnh Chuông */}
             <button
               onClick={onRingBell}
-              title="Thỉnh chuông chùa chánh niệm (Âm thanh chuông ngân sẽ làm nhỏ nhạc nền tạm thời)"
-              className={`p-2 rounded-xl border transition cursor-pointer ${isBellRinging
-                ? 'bg-amber-400/40 border-amber-300 text-amber-200 animate-pulse'
-                : 'bg-stone-900 border-stone-800 text-amber-400 hover:text-amber-200 hover:bg-stone-800'
-                }`}
+              title="Thỉnh chuông chùa chánh niệm"
+              className={`w-8 h-8 rounded-xl border transition cursor-pointer flex items-center justify-center shrink-0 ${
+                isBellRinging
+                  ? 'bg-amber-400/40 border-amber-300 text-amber-200 animate-pulse'
+                  : 'bg-stone-900 border-stone-800 text-amber-400 hover:text-amber-200 hover:bg-stone-800'
+              }`}
             >
-              <Bell className="w-4 h-4" />
+              <Bell className="w-3.5 h-3.5" />
             </button>
 
-            {/* Bật/Tắt chuông định kỳ */}
+            {/* Chuông định kỳ */}
             {onToggleAmbientBell && (
               <button
                 onClick={onToggleAmbientBell}
-                title={ambientBellActive ? 'Chuông định kỳ: Đang BẬT' : 'Chuông định kỳ: Đang TẮT'}
-                className={`p-2 rounded-xl border transition cursor-pointer text-xs ${ambientBellActive ? 'bg-amber-500/20 border-amber-400 text-amber-300' : 'bg-stone-900 border-stone-800 text-stone-500'
-                  }`}
+                title={ambientBellActive ? 'Chuông định kỳ 22s: Đang BẬT' : 'Chuông định kỳ 22s: Đang TẮT'}
+                className={`h-8 px-2 rounded-xl border transition cursor-pointer text-[10px] font-bold flex items-center justify-center whitespace-nowrap shrink-0 ${
+                  ambientBellActive
+                    ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                    : 'bg-stone-900 border-stone-800 text-stone-500'
+                }`}
               >
-                <span className="text-[10px] font-bold">22s</span>
+                22s
               </button>
             )}
 
-            {/* BGM On Rainy Days Control */}
+            {/* Nhạc Thiền */}
             <button
               onClick={onToggleBgm}
-              title={isBgmPlaying ? 'Tạm dừng Nhạc Thiền On Rainy Days' : 'Phát Nhạc Thiền On Rainy Days (Tự động lặp lại)'}
-              className={`px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 transition cursor-pointer text-xs font-serif ${isBgmPlaying
-                ? 'bg-amber-500/25 border-amber-400 text-amber-200 shadow-sm'
-                : 'bg-stone-900 border-stone-800 text-stone-400 hover:text-stone-200'
-                }`}
+              title={isBgmPlaying ? 'Tạm dừng Nhạc Thiền On Rainy Days' : 'Phát Nhạc Thiền On Rainy Days'}
+              className={`h-8 px-2.5 rounded-xl border flex items-center gap-1 transition cursor-pointer text-[11px] font-serif whitespace-nowrap shrink-0 ${
+                isBgmPlaying
+                  ? 'bg-amber-500/25 border-amber-400 text-amber-200 shadow-sm'
+                  : 'bg-stone-900 border-stone-800 text-stone-400 hover:text-stone-200'
+              }`}
             >
-              {isBgmPlaying ? <Pause className="w-3.5 h-3.5 text-amber-300" /> : <Play className="w-3.5 h-3.5" />}
-              <span className="hidden xl:inline">Nhạc Thiền</span>
+              {isBgmPlaying ? <Pause className="w-3.5 h-3.5 text-amber-300 shrink-0" /> : <Play className="w-3.5 h-3.5 shrink-0" />}
+              <span className="hidden 2xl:inline">Nhạc</span>
             </button>
 
             {/* Âm thanh chung */}
             <button
               onClick={onToggleSound}
               title="Bật/Tắt Toàn Bộ Âm Thanh"
-              className={`p-2 rounded-xl border transition cursor-pointer ${soundEnabled ? 'bg-stone-900 border-stone-700 text-stone-200' : 'bg-rose-950/40 border-rose-800 text-rose-300'
-                }`}
+              className={`w-8 h-8 rounded-xl border transition cursor-pointer flex items-center justify-center shrink-0 ${
+                soundEnabled
+                  ? 'bg-stone-900 border-stone-700 text-stone-200'
+                  : 'bg-rose-950/40 border-rose-800 text-rose-300'
+              }`}
             >
-              {soundEnabled ? <Volume2 className="w-4 h-4 text-emerald-400" /> : <VolumeX className="w-4 h-4" />}
+              {soundEnabled ? <Volume2 className="w-3.5 h-3.5 text-emerald-400" /> : <VolumeX className="w-3.5 h-3.5" />}
             </button>
           </div>
 
@@ -340,23 +327,21 @@ export const TopHeaderHUD: React.FC<TopHeaderHUDProps> = ({
           <button
             onClick={onOpenJournalModal}
             title="Sổ Tay Tỉnh Thức & Giáo Lý"
-            className="p-1.5 sm:p-2 rounded-xl bg-stone-900 hover:bg-stone-800 border border-stone-700 text-amber-200 transition cursor-pointer shadow-md"
+            className="w-8 h-8 rounded-xl bg-stone-900 hover:bg-stone-800 border border-stone-700 text-amber-200 transition cursor-pointer shadow-md flex items-center justify-center shrink-0"
           >
-            <BookOpen className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+            <BookOpen className="w-4 h-4" />
           </button>
 
-          {/* Nút Nhiệm Vụ Tu Tập Chánh Niệm */}
+          {/* Nhiệm Vụ */}
           <button
             onClick={onOpenQuestModal}
-            className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 font-serif font-bold text-xs flex items-center gap-1 sm:gap-1.5 transition shadow-lg cursor-pointer shrink-0"
+            className="h-8 px-2.5 sm:px-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 font-serif font-bold text-xs flex items-center gap-1.5 transition shadow-lg cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Sparkles className="w-3.5 h-3.5" />
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
             <span>Nhiệm Vụ</span>
           </button>
 
-
-
-          {/* Nút bật/tắt Toàn Màn Hình Ngang */}
+          {/* Toàn màn hình */}
           {onToggleFullscreen && (
             <button
               type="button"
@@ -364,28 +349,28 @@ export const TopHeaderHUD: React.FC<TopHeaderHUDProps> = ({
               onClick={onToggleFullscreen}
               aria-label={isFullscreen ? 'Thu nhỏ màn hình' : 'Mở toàn màn hình ngang'}
               title={isFullscreen ? 'Thu nhỏ màn hình' : 'Mở toàn màn hình ngang'}
-              className={`zen-touch-target p-1.5 sm:p-2 rounded-xl border transition cursor-pointer shadow-md flex items-center justify-center ${
+              className={`zen-touch-target w-8 h-8 rounded-xl border transition cursor-pointer shadow-md flex items-center justify-center shrink-0 ${
                 isFullscreen
                   ? 'bg-pink-500/25 border-pink-400/60 text-pink-200 hover:bg-pink-500/35'
                   : 'bg-stone-900 hover:bg-stone-800 border-stone-700 text-stone-200'
               }`}
             >
               {isFullscreen ? (
-                <Minimize2 className="w-4 h-4" aria-hidden="true" />
+                <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
               ) : (
-                <Maximize2 className="w-4 h-4" aria-hidden="true" />
+                <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
               )}
             </button>
           )}
 
-          {/* Nút Menu Drawer cho Mobile */}
+          {/* Menu Drawer cho Mobile */}
           <button
             type="button"
             onClick={onToggleMobileDrawer}
             aria-label="Mở menu điều khiển nhanh"
-            className="zen-touch-target lg:hidden p-1.5 sm:p-2 rounded-xl bg-stone-900 border border-stone-800 text-stone-300 hover:text-white flex items-center justify-center cursor-pointer"
+            className="zen-touch-target lg:hidden w-8 h-8 rounded-xl bg-stone-900 border border-stone-800 text-stone-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
           >
-            <Menu className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
+            <Menu className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
       </div>

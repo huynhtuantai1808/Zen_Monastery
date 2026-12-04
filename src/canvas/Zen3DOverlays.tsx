@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Play,
   Pause,
-  Eye,
+  Coffee,
   Footprints,
   ChevronRight,
   ChevronUp,
@@ -37,6 +37,7 @@ interface Zen3DOverlaysProps {
   onAddMerit: (amount: number, x: number, y: number, label?: string) => void;
   onOpenDharma: () => void;
   onOpenTeaHouse?: () => void;
+  onDrinkTea?: () => void;
   templeZones: TempleZoneInfo[];
   isNightMode: boolean;
   onToggleNightMode: () => void;
@@ -46,6 +47,7 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
   onAddMerit,
   onOpenDharma,
   onOpenTeaHouse,
+  onDrinkTea,
   templeZones,
   isNightMode,
   onToggleNightMode,
@@ -339,7 +341,7 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
     <>
       {/* "ON RAINY DAYS" WATERCOLOR ANIME TITLE BADGE */}
       {isAtPond && (
-        <div className="absolute top-5 left-6 z-30 pointer-events-auto select-none animate-fadeIn flex flex-col">
+        <div className="absolute top-[106px] sm:top-[116px] left-3 sm:left-5 z-20 pointer-events-auto select-none animate-fadeIn flex flex-col">
           <span className="font-serif text-2xl sm:text-3xl font-light tracking-wide text-white/95 drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)] flex items-center gap-2">
             <span>On Rainy Days</span>
           </span>
@@ -396,7 +398,7 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
 
       {/* ON RAINY DAYS & LOTUS POND INTERACTIVE CONTROLLER */}
       {isAtPond && (
-        <div className="absolute top-18 sm:top-20 right-3 sm:right-6 z-30 pointer-events-auto flex items-center gap-1.5 bg-stone-900/92 backdrop-blur-md p-1.5 rounded-2xl border border-emerald-500/40 shadow-2xl">
+        <div className="absolute top-[108px] sm:top-[118px] right-2 sm:right-5 z-30 pointer-events-auto flex items-center gap-1.5 bg-stone-900/92 backdrop-blur-md p-1.5 rounded-2xl border border-emerald-500/40 shadow-2xl">
           <button
             onClick={() => {
               if (feedKoiCooldown > 0) return;
@@ -443,7 +445,7 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
 
       {/* INDOOR SANCTUARY / ROOM BADGE */}
       {currentBuilding && (
-        <div className="absolute top-18 sm:top-20 right-4 sm:right-6 z-30 pointer-events-none animate-fadeIn">
+        <div className="absolute top-[108px] sm:top-[118px] right-3 sm:right-5 z-30 pointer-events-none animate-fadeIn">
           <div className="px-3.5 py-1.5 rounded-full bg-amber-950/90 border border-amber-400/60 text-amber-200 text-xs font-serif font-bold shadow-2xl flex items-center gap-2 backdrop-blur-md">
             <Sparkles className="w-3.5 h-3.5 text-amber-300" />
             <span>{currentBuilding}</span>
@@ -453,7 +455,7 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
 
       {/* TOP BANNER: CURRENT TEMPLE ZONE NOTIFICATION */}
       {zoneBanner && (
-        <div className="absolute top-18 sm:top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-auto animate-fadeIn max-w-[92vw]">
+        <div className="absolute top-[108px] sm:top-[118px] left-1/2 -translate-x-1/2 z-30 pointer-events-auto animate-fadeIn max-w-[92vw]">
           <div className="anime-glass-panel border-2 border-pink-400/60 px-4 py-2 sm:px-6 sm:py-2.5 rounded-[24px] shadow-[0_12px_36px_rgba(244,114,182,0.35)] flex items-center gap-3">
             <span className="text-2xl sm:text-3xl shrink-0 p-1.5 rounded-2xl bg-gradient-to-br from-pink-500/20 to-purple-500/20 border border-pink-400/40">
               {zoneBanner.icon}
@@ -870,36 +872,44 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
         </div>
       )}
 
-      {/* TOP-LEFT CONTROLLER BAR */}
-      <div className="zen-landscape-subbar zen-safe-x absolute top-16 sm:top-20 left-2 sm:left-6 z-30 pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2 max-w-[66vw] sm:max-w-[70vw]">
+      {/* TOP-LEFT EXPLORATION & CAMERA BAR (Tách rõ khỏi thanh trên cùng) */}
+      <div className="zen-landscape-subbar zen-safe-x absolute top-[62px] sm:top-[68px] left-2 sm:left-5 z-30 pointer-events-auto flex flex-wrap items-center gap-1.5 max-w-[66vw]">
         <button
+          type="button"
           onClick={() => zenWorldBridge.commands.toggleTour()}
-          className={`px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-2xl font-heading text-[11px] sm:text-xs font-black shadow-xl flex items-center gap-1.5 sm:gap-2 transition-all cursor-pointer border ${isTourPlaying
-            ? 'bg-gradient-to-r from-pink-500 to-purple-600 text-white border-pink-300 ring-2 ring-pink-400/50 shadow-[0_0_18px_rgba(244,114,182,0.5)]'
-            : 'anime-glass-panel hover:bg-white/10 text-pink-200 border-pink-400/40 backdrop-blur-md'
-            }`}
-          title="Tự động dẫn nhân vật vãn cảnh qua 14 danh thắng chùa"
+          className={`h-8 sm:h-9 px-3 rounded-xl font-heading text-xs font-bold shadow-xl flex items-center gap-1.5 transition-all cursor-pointer border whitespace-nowrap shrink-0 ${
+            isTourPlaying
+              ? 'bg-gradient-to-r from-pink-500 to-purple-600 text-white border-pink-300 ring-2 ring-pink-400/50 shadow-[0_0_16px_rgba(244,114,182,0.5)]'
+              : 'anime-glass-panel hover:bg-white/10 text-pink-200 border-pink-400/40 backdrop-blur-md'
+          }`}
+          title="Tự động dẫn nhân vật di chuyển vãn cảnh qua 14 khu vực chùa"
         >
-          {isTourPlaying ? <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white fill-current" /> : <Play className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-pink-400 fill-current" />}
-          <span>{isTourPlaying ? 'Tạm Dừng' : '14 Cảnh Sơn Tự'}</span>
+          {isTourPlaying ? (
+            <Pause className="w-3.5 h-3.5 text-white fill-current shrink-0" />
+          ) : (
+            <Play className="w-3.5 h-3.5 text-pink-400 fill-current shrink-0" />
+          )}
+          <span>{isTourPlaying ? 'Tạm Dừng' : 'Tự Động'}</span>
           {isTourPlaying && (
-            <span className="px-1.5 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-mono">
-              {tourIndex + 1}/14
+            <span className="px-1.5 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-mono leading-none">
+              {tourIndex + 1}/{templeZones.length}
             </span>
           )}
         </button>
 
         <button
+          type="button"
           onClick={() => zenWorldBridge.commands.restartFromGate()}
           title="Bắt đầu lại bước chân từ Cổng Chùa Tam Quan"
           aria-label="Bắt đầu lại từ Cổng Chùa Tam Quan"
-          className="p-2 sm:p-2.5 rounded-2xl anime-glass-panel hover:bg-white/10 text-purple-200 hover:text-pink-300 border border-pink-400/30 backdrop-blur-md shadow-xl transition cursor-pointer"
+          className="h-8 sm:h-9 w-8 sm:w-9 rounded-xl anime-glass-panel hover:bg-white/10 text-purple-200 hover:text-pink-300 border border-pink-400/30 backdrop-blur-md shadow-xl transition cursor-pointer flex items-center justify-center shrink-0"
         >
-          <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+          <RotateCcw className="w-3.5 h-3.5" />
         </button>
 
         {/* Camera Mode Switcher */}
         <button
+          type="button"
           onClick={() => {
             const nextMode =
               cameraMode === 'THIRD_PERSON'
@@ -909,69 +919,60 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
                   : 'THIRD_PERSON';
             zenWorldBridge.commands.setCameraMode(nextMode);
           }}
-          className="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-2xl font-heading text-[11px] sm:text-xs font-black shadow-xl flex items-center gap-1.5 transition-all cursor-pointer border anime-glass-panel hover:bg-white/10 text-purple-200 hover:text-white border-pink-400/30"
+          className={`h-8 sm:h-9 px-3 rounded-xl font-heading text-xs font-bold shadow-xl flex items-center gap-1.5 transition-all cursor-pointer border whitespace-nowrap shrink-0 ${
+            cameraMode === 'ON_RAINY_DAYS'
+              ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white border-emerald-300'
+              : 'anime-glass-panel hover:bg-white/10 text-purple-200 hover:text-white border-pink-400/30'
+          }`}
           title="Chuyển đổi góc nhìn: Toàn Cảnh / On Rainy Days / Trên Cao"
         >
-          <Layers className="w-3.5 h-3.5 text-pink-400" />
-          <span>{cameraMode === 'THIRD_PERSON' ? '👁️ Toàn Cảnh' : cameraMode === 'ON_RAINY_DAYS' ? '🌧️ On Rainy Days' : '📐 Trên Cao'}</span>
-        </button>
-
-        {/* Dedicated "On Rainy Days" Switcher */}
-        <button
-          onClick={() => {
-            zenWorldBridge.commands.setCameraMode(
-              cameraMode === 'ON_RAINY_DAYS' ? 'THIRD_PERSON' : 'ON_RAINY_DAYS'
-            );
-          }}
-          className={`hidden md:flex px-3 py-2 rounded-2xl font-heading text-xs font-black shadow-xl items-center gap-1.5 transition-all cursor-pointer border ${cameraMode === 'ON_RAINY_DAYS'
-            ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white border-emerald-300 ring-2 ring-emerald-400/50 shadow-[0_0_16px_rgba(52,211,153,0.5)]'
-            : 'anime-glass-panel hover:bg-white/10 text-emerald-300 border-emerald-500/40'
-            }`}
-          title="Bật giao diện & góc nhìn nghệ thuật 'On Rainy Days'"
-        >
-          <span>🌸 On Rainy Days</span>
+          <Layers className="w-3.5 h-3.5 text-pink-400 shrink-0" />
+          <span>
+            {cameraMode === 'THIRD_PERSON'
+              ? 'Toàn Cảnh'
+              : cameraMode === 'ON_RAINY_DAYS'
+                ? 'On Rainy Days'
+                : 'Trên Cao'}
+          </span>
         </button>
 
         {/* Quick Pitch Tilt Button */}
         <button
+          type="button"
           onClick={() => zenWorldBridge.commands.tiltCameraUp()}
-          className="hidden sm:flex px-2.5 py-1.5 sm:py-2 rounded-2xl font-heading text-[11px] sm:text-xs font-black shadow-xl items-center gap-1.5 transition-all cursor-pointer border anime-glass-panel hover:bg-white/10 text-purple-200 hover:text-white border-pink-400/30"
-          title="Bấm để ngước nhìn lên cao hoặc nhìn ngang"
+          className="hidden sm:flex h-8 sm:h-9 px-3 rounded-xl font-heading text-xs font-bold shadow-xl items-center gap-1.5 transition-all cursor-pointer border anime-glass-panel hover:bg-white/10 text-purple-200 hover:text-white border-pink-400/30 whitespace-nowrap shrink-0"
+          title="Click chuột để đi • Kéo xoay góc nhìn • Lăn chuột thu phóng — Bấm để ngước nhìn"
         >
-          <span>✨ Ngước Lên Trời</span>
+          <span>✨ Ngước Nhìn</span>
         </button>
-
-        {/* Nút bấm Thắp Nhang Vái Phật */}
-        <button
-          onClick={() => zenWorldBridge.commands.triggerIncenseBow()}
-          disabled={isIncenseBowing}
-          className={`hidden md:flex px-3 py-2 rounded-2xl font-heading text-xs font-black shadow-xl items-center gap-1.5 transition-all cursor-pointer border ${isIncenseBowing
-            ? 'bg-amber-500 text-white border-yellow-300 ring-2 ring-yellow-400/50 shadow-[0_0_16px_rgba(245,158,11,0.6)] animate-pulse'
-            : 'anime-glass-panel hover:bg-amber-500/20 text-amber-300 hover:text-white border-amber-400/40 shadow-[0_0_12px_rgba(245,158,11,0.25)] hover:scale-105'
-            }`}
-          title="Thắp 3 nén nhang trầm và thành kính cúi mình vái lạy 3 bái dâng Phật"
-        >
-          <span>🕯️ Thắp Nhang Vái Phật</span>
-        </button>
-
-        <div className="hidden lg:flex items-center gap-1.5 px-3 py-2 rounded-2xl anime-glass-panel border border-pink-400/30 text-pink-200 text-xs font-sans font-bold shadow-xl">
-          <Eye className="w-3.5 h-3.5 text-pink-400" />
-          <span>Click chuột để đi • Kéo xoay góc nhìn • Lăn chuột thu phóng</span>
-        </div>
       </div>
 
-      {/* FLOATING ACTION: NÚT THẮP NHANG & VÁI LẠY PHẬT TỔ (GÓC PHẢI) */}
-      <div className="zen-landscape-subbar zen-safe-x absolute top-16 sm:top-20 right-2 sm:right-6 z-30 pointer-events-auto">
+      {/* TOP-RIGHT QUICK PLAYER ACTIONS (Thưởng Trà + Thắp Nhang không trùng lặp) */}
+      <div className="zen-landscape-subbar zen-safe-x absolute top-[62px] sm:top-[68px] right-2 sm:right-5 z-30 pointer-events-auto flex items-center gap-1.5">
+        {onDrinkTea && (
+          <button
+            type="button"
+            onClick={onDrinkTea}
+            title="Uống chén trà ấm hồi phục 35 Tâm Lực"
+            className="h-8 sm:h-9 px-3 rounded-xl bg-teal-950/85 hover:bg-teal-900 border border-teal-500/45 text-teal-100 font-heading text-xs font-bold flex items-center gap-1.5 shadow-xl transition cursor-pointer backdrop-blur-md whitespace-nowrap shrink-0"
+          >
+            <Coffee className="w-3.5 h-3.5 text-teal-300 shrink-0" />
+            <span className="hidden sm:inline">Thưởng Trà</span>
+          </button>
+        )}
+
         <button
+          type="button"
           onClick={() => zenWorldBridge.commands.triggerIncenseBow()}
           disabled={isIncenseBowing}
-          className={`px-2.5 py-1.5 sm:px-3.5 sm:py-2.5 rounded-2xl font-heading font-black text-[11px] sm:text-sm flex items-center gap-1.5 sm:gap-2 shadow-2xl transition-all cursor-pointer backdrop-blur-md border ${isIncenseBowing
-            ? 'bg-amber-500/90 text-white border-yellow-200 ring-4 ring-yellow-400/50 shadow-[0_0_24px_rgba(245,158,11,0.8)] animate-pulse scale-105'
-            : 'bg-gradient-to-r from-amber-600/90 via-orange-500/90 to-yellow-500/90 hover:from-amber-500 hover:to-yellow-400 text-white border-yellow-300/70 shadow-[0_0_20px_rgba(245,158,11,0.45)] hover:scale-105 active:scale-95'
-            }`}
+          className={`h-8 sm:h-9 px-3 sm:px-3.5 rounded-xl font-heading font-black text-xs flex items-center gap-1.5 shadow-2xl transition-all cursor-pointer backdrop-blur-md border whitespace-nowrap shrink-0 ${
+            isIncenseBowing
+              ? 'bg-amber-500/90 text-white border-yellow-200 ring-2 ring-yellow-400/50 animate-pulse'
+              : 'bg-gradient-to-r from-amber-600/90 via-orange-500/90 to-yellow-500/90 hover:from-amber-500 hover:to-yellow-400 text-white border-yellow-300/70 shadow-[0_0_16px_rgba(245,158,11,0.4)] hover:scale-105 active:scale-95'
+          }`}
           title="Thắp 3 nén nhang trầm và thành kính cúi mình vái lạy 3 bái dâng Phật"
         >
-          <span className="text-sm sm:text-lg animate-bounce">🕯️</span>
+          <span>🕯️</span>
           <span>{isIncenseBowing ? 'Đang Vái...' : 'Thắp Nhang'}</span>
         </button>
       </div>

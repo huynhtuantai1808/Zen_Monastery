@@ -380,7 +380,7 @@ export default function App() {
 
       {/* AUTO-SCALE PERFORMANCE NOTICE TOAST (T026) */}
       {autoScaleNotice && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 max-w-md w-[calc(100%-2rem)] bg-stone-900/95 border border-emerald-400/50 text-emerald-100 px-4 py-2.5 rounded-2xl shadow-2xl flex items-center justify-between gap-3 text-xs font-serif pointer-events-auto animate-fade-in">
+        <div className="fixed top-[108px] left-1/2 -translate-x-1/2 z-50 max-w-md w-[calc(100%-2rem)] bg-stone-900/95 border border-emerald-400/50 text-emerald-100 px-4 py-2.5 rounded-2xl shadow-2xl flex items-center justify-between gap-3 text-xs font-serif pointer-events-auto animate-fade-in">
           <span>⚡ {autoScaleNotice}</span>
           <button
             onClick={dismissAutoScaleNotice}
@@ -542,6 +542,7 @@ export default function App() {
             onOpenCharity={() => setActiveQuestModal('CHARITY')}
             onOpenCalligraphy={() => setActiveQuestModal('CALLIGRAPHY')}
             onAddMerit={(amount, x, y, label) => addMerit(amount, x, y, label)}
+            onDrinkTea={handleDrinkTea}
             spendStamina={spendStaminaHandler}
           />
           <CommunityDockHUD />

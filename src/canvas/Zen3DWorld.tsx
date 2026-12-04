@@ -23,6 +23,7 @@ interface Zen3DWorldProps {
   onOpenAltarCleaning: () => void;
   onOpenCharity: () => void;
   onOpenCalligraphy?: () => void;
+  onDrinkTea?: () => void;
   onAddMerit: (amount: number, x: number, y: number, label?: string) => void;
   spendStamina: (amount: number) => boolean;
 }
@@ -99,6 +100,10 @@ import {
   advanceCorridorPatrolStep,
   type CharacterAnimationActionName,
 } from './domain/characterAnimationState';
+import {
+  resolveAutoTourStartIndex,
+  stepAutoTourWaitTimer,
+} from './domain/autoTourNavigation';
 import { RemotePlayerPool } from './world/npcs/remotePlayerPool';
 import { communitySessionService } from '../community/application/CommunitySessionService';
 import { useCommunityStore } from '../community/infrastructure/useCommunityStore';
@@ -124,6 +129,7 @@ const TURN_RATE = 28.0; // Tốc độ xoay bám hướng tức thì
 const QUICK_TURN = 36.0; // Gia tốc xoay tăng cường khi góc đổi chiều > 140 độ
 const STRIDE_STEP_DIST = 0.75; // Mét / bước chân thực tế cho âm thanh & bụi chân
 const CLICK_ARRIVE_DIST = 0.18; // Bán kính tới đích nhấp chuột để phanh dừng dứt khoát
+const TEMPLE_ZONE_POINTS = TEMPLE_ZONES.map((zone) => ({ x: zone.pos.x, z: zone.pos.z }));
 
 export type { TempleZoneInfo, TempleZoneCamera, CircleObstacle, BoxObstacle, MonasteryObstacle, TeaServerPatrolWaypoint };
 export {
@@ -159,6 +165,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
   onOpenWaterCarrying,
   onOpenAltarCleaning,
   onOpenCharity,
+  onDrinkTea,
   onAddMerit,
   spendStamina,
 }) => {
@@ -214,6 +221,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     onOpenWaterCarrying,
     onOpenAltarCleaning,
     onOpenCharity,
+    onDrinkTea,
     onAddMerit,
     spendStamina,
     character,
@@ -229,6 +237,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     onOpenWaterCarrying,
     onOpenAltarCleaning,
     onOpenCharity,
+    onDrinkTea,
     onAddMerit,
     spendStamina,
     character,
@@ -243,7 +252,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const tourIndexRef = useRef<number>(0);
-  const tourWaitRef = useRef<number>(0);
+  const tourWaitSecRef = useRef<number>(0);
   const isTourPlayingRef = useRef<boolean>(false);
   const tourNavQueueRef = useRef<Array<{ x: number; y?: number; z: number }>>([]);
 
@@ -1299,10 +1308,21 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     const targetZone = TEMPLE_ZONES[targetIdx];
     if (!targetZone) return;
 
+    if (monkPoseRef.current !== 'STAND') {
+      monkPoseRef.current = 'STAND';
+      useZenBridge.getState().setMonkPose('STAND');
+      soundEngine.stopWoodenFishRhythm();
+      stopAbbotVoice();
+    }
+    if (isSutraReaderOpenRef.current) {
+      isSutraReaderOpenRef.current = false;
+      setIsSutraReaderOpen(false);
+    }
+
     tourIndexRef.current = targetIdx;
     useZenBridge.getState().setIsTourPlaying(isAutoTour, targetIdx);
     isTourPlayingRef.current = isAutoTour;
-    tourWaitRef.current = 0;
+    tourWaitSecRef.current = 0;
 
     const currentPx = playerPosRef.current.x;
     const currentPy = playerPosRef.current.y || 0.42;
@@ -1319,7 +1339,11 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     stuckRerouteCountRef.current = 0;
 
     tourNavQueueRef.current = [...wps];
-    const firstWp = tourNavQueueRef.current.shift()!;
+    const firstWp = tourNavQueueRef.current.shift() ?? {
+      x: targetZone.pos.x,
+      y: targetZone.pos.y ?? 0.42,
+      z: targetZone.pos.z,
+    };
     setTargetPos(firstWp.x, firstWp.y ?? 0.42, firstWp.z);
 
     if (destinationMarkerRef.current) {
@@ -1344,13 +1368,17 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     if (isPlaying) {
       useZenBridge.getState().setIsTourPlaying(false);
       isTourPlayingRef.current = false;
+      tourWaitSecRef.current = 0;
       tourNavQueueRef.current = [];
       clearTargetPos();
     } else {
-      const currentIdx = tourIndexRef.current >= 0 && tourIndexRef.current < TEMPLE_ZONES.length
-        ? tourIndexRef.current
-        : 0;
-      startNavigatingToZone(currentIdx, true);
+      const nextStartIdx = resolveAutoTourStartIndex({
+        currentIdx: tourIndexRef.current,
+        currentX: playerPosRef.current.x,
+        currentZ: playerPosRef.current.z,
+        zones: TEMPLE_ZONE_POINTS,
+      });
+      startNavigatingToZone(nextStartIdx, true);
     }
   };
 
@@ -1359,7 +1387,9 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     playerPosRef.current = { x: 0, y: 0.42, z: 80 };
     setTargetPos(0, 0.42, 66);
     tourIndexRef.current = 0;
-    tourWaitRef.current = 0;
+    tourWaitSecRef.current = 0;
+    monkPoseRef.current = 'STAND';
+    useZenBridge.getState().setMonkPose('STAND');
     useZenBridge.getState().setIsTourPlaying(false, 0);
     isTourPlayingRef.current = false;
     if (cameraModeRef.current === 'THIRD_PERSON') {
@@ -2890,8 +2920,8 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
                 useZenBridge.getState().setZoneBanner(currentZone);
               }
 
-              if (isTourPlayingRef.current && tourWaitRef.current === 0) {
-                tourWaitRef.current = 240; // 4 seconds of peaceful contemplation
+              if (isTourPlayingRef.current && tourWaitSecRef.current <= 0) {
+                tourWaitSecRef.current = 2.4; // 2.4 seconds of peaceful contemplation regardless of 30/60 FPS
               }
             }
           }
@@ -2974,6 +3004,9 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
                     stuckRerouteCountRef.current = 0;
                     if (destinationMarkerRef.current) {
                       destinationMarkerRef.current.visible = false;
+                    }
+                    if (isTourPlayingRef.current && tourWaitSecRef.current <= 0) {
+                      tourWaitSecRef.current = 0.35;
                     }
                   }
                 }
@@ -3515,12 +3548,19 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         }
       }
 
-      // Handle Tour Countdown timer (Zero-Allocation targetPos update)
-      if (isTourPlayingRef.current && !targetPosRef.current.active && tourWaitRef.current > 0) {
-        tourWaitRef.current--;
-        if (tourWaitRef.current <= 0) {
-          const nextIndex = (tourIndexRef.current + 1) % TEMPLE_ZONES.length;
-          startNavigatingToZone(nextIndex, true);
+      // Handle Tour Countdown timer (Delta-second invariant across 30fps/60fps profiles)
+      if (isTourPlayingRef.current && !targetPosRef.current.active && tourWaitSecRef.current > 0) {
+        const tourStep = stepAutoTourWaitTimer({
+          isTourPlaying: isTourPlayingRef.current,
+          hasActiveTarget: targetPosRef.current.active,
+          waitRemainingSec: tourWaitSecRef.current,
+          deltaSec: delta,
+          currentIdx: tourIndexRef.current,
+          zoneCount: TEMPLE_ZONES.length,
+        });
+        tourWaitSecRef.current = tourStep.nextWaitRemainingSec;
+        if (tourStep.shouldAdvanceNextZone) {
+          startNavigatingToZone(tourStep.nextZoneIdx, true);
         }
       }
 
@@ -4488,6 +4528,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         onAddMerit={propsRef.current.onAddMerit}
         onOpenDharma={propsRef.current.onOpenDharma}
         onOpenTeaHouse={propsRef.current.onOpenTeaHouse}
+        onDrinkTea={onDrinkTea}
         templeZones={TEMPLE_ZONES}
         isNightMode={isNightMode}
         onToggleNightMode={() => setIsNightMode((prev) => !prev)}
