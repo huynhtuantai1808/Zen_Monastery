@@ -856,16 +856,17 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
         </div>
       )}
 
-      {/* FLOATING ACTION BUTTONS WHEN IN ZONE */}
+      {/* UNIFIED ZONE ACTION PILLS (Single Action Selection Bar) */}
       {nearInteractions.length > 0 && (
-        <div className="absolute bottom-26 sm:bottom-22 left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex flex-wrap items-center justify-center gap-2 max-w-[90vw]">
+        <div className="zen-safe-x absolute bottom-24 sm:bottom-20 left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 max-w-[92vw]">
           {nearInteractions.map((act, i) => (
             <button
-              key={i}
+              key={`${act.title}-${i}`}
+              type="button"
               onClick={act.action}
-              className="px-5 py-2.5 sm:px-6 sm:py-3 rounded-2xl bg-gradient-to-r from-pink-500 via-rose-500 to-purple-600 hover:from-pink-400 hover:to-purple-500 text-white font-heading font-black text-xs sm:text-sm shadow-[0_8px_25px_rgba(244,114,182,0.5)] flex items-center gap-2.5 active:scale-95 transition cursor-pointer border border-white/50 animate-bounce"
+              className="h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl bg-gradient-to-r from-pink-500/95 via-rose-500/95 to-purple-600/95 hover:from-pink-400 hover:to-purple-500 text-white font-heading font-bold text-xs sm:text-[13px] shadow-[0_6px_20px_rgba(244,114,182,0.45)] flex items-center gap-1.5 active:scale-95 transition cursor-pointer border border-white/40 whitespace-nowrap"
             >
-              <span className="text-lg sm:text-xl">{act.icon}</span>
+              <span className="text-sm sm:text-base shrink-0">{act.icon}</span>
               <span>{act.title}</span>
             </button>
           ))}
@@ -877,11 +878,10 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
         <button
           type="button"
           onClick={() => zenWorldBridge.commands.toggleTour()}
-          className={`h-8 sm:h-9 px-3 rounded-xl font-heading text-xs font-bold shadow-xl flex items-center gap-1.5 transition-all cursor-pointer border whitespace-nowrap shrink-0 ${
-            isTourPlaying
+          className={`h-8 sm:h-9 px-3 rounded-xl font-heading text-xs font-bold shadow-xl flex items-center gap-1.5 transition-all cursor-pointer border whitespace-nowrap shrink-0 ${isTourPlaying
               ? 'bg-gradient-to-r from-pink-500 to-purple-600 text-white border-pink-300 ring-2 ring-pink-400/50 shadow-[0_0_16px_rgba(244,114,182,0.5)]'
               : 'anime-glass-panel hover:bg-white/10 text-pink-200 border-pink-400/40 backdrop-blur-md'
-          }`}
+            }`}
           title="Tự động dẫn nhân vật di chuyển vãn cảnh qua 14 khu vực chùa"
         >
           {isTourPlaying ? (
@@ -919,11 +919,10 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
                   : 'THIRD_PERSON';
             zenWorldBridge.commands.setCameraMode(nextMode);
           }}
-          className={`h-8 sm:h-9 px-3 rounded-xl font-heading text-xs font-bold shadow-xl flex items-center gap-1.5 transition-all cursor-pointer border whitespace-nowrap shrink-0 ${
-            cameraMode === 'ON_RAINY_DAYS'
+          className={`h-8 sm:h-9 px-3 rounded-xl font-heading text-xs font-bold shadow-xl flex items-center gap-1.5 transition-all cursor-pointer border whitespace-nowrap shrink-0 ${cameraMode === 'ON_RAINY_DAYS'
               ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white border-emerald-300'
               : 'anime-glass-panel hover:bg-white/10 text-purple-200 hover:text-white border-pink-400/30'
-          }`}
+            }`}
           title="Chuyển đổi góc nhìn: Toàn Cảnh / On Rainy Days / Trên Cao"
         >
           <Layers className="w-3.5 h-3.5 text-pink-400 shrink-0" />
@@ -965,11 +964,10 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
           type="button"
           onClick={() => zenWorldBridge.commands.triggerIncenseBow()}
           disabled={isIncenseBowing}
-          className={`h-8 sm:h-9 px-3 sm:px-3.5 rounded-xl font-heading font-black text-xs flex items-center gap-1.5 shadow-2xl transition-all cursor-pointer backdrop-blur-md border whitespace-nowrap shrink-0 ${
-            isIncenseBowing
+          className={`h-8 sm:h-9 px-3 sm:px-3.5 rounded-xl font-heading font-black text-xs flex items-center gap-1.5 shadow-2xl transition-all cursor-pointer backdrop-blur-md border whitespace-nowrap shrink-0 ${isIncenseBowing
               ? 'bg-amber-500/90 text-white border-yellow-200 ring-2 ring-yellow-400/50 animate-pulse'
               : 'bg-gradient-to-r from-amber-600/90 via-orange-500/90 to-yellow-500/90 hover:from-amber-500 hover:to-yellow-400 text-white border-yellow-300/70 shadow-[0_0_16px_rgba(245,158,11,0.4)] hover:scale-105 active:scale-95'
-          }`}
+            }`}
           title="Thắp 3 nén nhang trầm và thành kính cúi mình vái lạy 3 bái dâng Phật"
         >
           <span>🕯️</span>
@@ -1087,8 +1085,8 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
                     }}
                     title={`${zone.name} (${zone.subtitle})`}
                     className={`px-2.5 py-2 rounded-xl font-heading text-xs flex items-center gap-1.5 text-left transition cursor-pointer ${isHere
-                        ? 'bg-gradient-to-r from-pink-500 to-purple-600 text-white font-black border border-white/50 shadow-md'
-                        : 'bg-purple-950/60 hover:bg-purple-900/70 border border-pink-400/20 text-purple-100'
+                      ? 'bg-gradient-to-r from-pink-500 to-purple-600 text-white font-black border border-white/50 shadow-md'
+                      : 'bg-purple-950/60 hover:bg-purple-900/70 border border-pink-400/20 text-purple-100'
                       }`}
                   >
                     <span className="shrink-0">{zone.icon}</span>
@@ -1107,8 +1105,8 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
             onClick={() => setIsZonesGridOpen((prev) => !prev)}
             title="Mở bảng chọn toàn bộ 14 Cảnh Chùa (tiện cho màn hình nhỏ)"
             className={`px-2.5 py-1.5 rounded-xl font-heading text-xs font-black flex items-center gap-1.5 shrink-0 transition cursor-pointer border ${isZonesGridOpen
-                ? 'bg-pink-500/35 border-pink-300 text-white'
-                : 'bg-purple-950/70 hover:bg-purple-900/70 border-pink-400/30 text-pink-200'
+              ? 'bg-pink-500/35 border-pink-300 text-white'
+              : 'bg-purple-950/70 hover:bg-purple-900/70 border-pink-400/30 text-pink-200'
               }`}
           >
             <LayoutGrid className="w-3.5 h-3.5 text-pink-300" />
@@ -1179,8 +1177,8 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
                       onClick={() => zenWorldBridge.commands.navigateToZone(zone)}
                       title={`${zone.name} (${zone.subtitle})`}
                       className={`px-2.5 sm:px-3 py-1.5 rounded-xl font-heading text-xs flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-all cursor-pointer ${isHere
-                          ? 'bg-gradient-to-r from-pink-500 to-purple-600 text-white font-black shadow-[0_0_14px_rgba(244,114,182,0.55)] border border-white/50'
-                          : 'bg-purple-950/45 hover:bg-purple-900/55 border border-pink-400/20 text-purple-200 hover:text-white'
+                        ? 'bg-gradient-to-r from-pink-500 to-purple-600 text-white font-black shadow-[0_0_14px_rgba(244,114,182,0.55)] border border-white/50'
+                        : 'bg-purple-950/45 hover:bg-purple-900/55 border border-pink-400/20 text-purple-200 hover:text-white'
                         }`}
                     >
                       <span>{zone.icon}</span>
@@ -1222,8 +1220,8 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
             onClick={onToggleNightMode}
             title="Bật/Tắt chế độ Ánh Sáng Đèn Lồng Ban Đêm"
             className={`p-2 sm:p-2.5 rounded-xl text-xs font-heading font-bold transition cursor-pointer border shrink-0 ${isNightMode
-                ? 'bg-gradient-to-r from-amber-400 to-orange-500 text-purple-950 border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.5)]'
-                : 'text-purple-200 hover:bg-white/10 border-pink-400/30'
+              ? 'bg-gradient-to-r from-amber-400 to-orange-500 text-purple-950 border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.5)]'
+              : 'text-purple-200 hover:bg-white/10 border-pink-400/30'
               }`}
           >
             {isNightMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}

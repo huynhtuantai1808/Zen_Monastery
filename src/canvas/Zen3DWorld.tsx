@@ -104,6 +104,7 @@ import {
   resolveAutoTourStartIndex,
   stepAutoTourWaitTimer,
 } from './domain/autoTourNavigation';
+import { buildZoneNearActions } from './domain/zoneActionMenu';
 import { RemotePlayerPool } from './world/npcs/remotePlayerPool';
 import { communitySessionService } from '../community/application/CommunitySessionService';
 import { useCommunityStore } from '../community/infrastructure/useCommunityStore';
@@ -438,8 +439,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
   const guanyinShrineRef = useRef<GuanyinShrineReturnData | null>(null);
   const shrineNpcRef = useRef<ShrineNpcEnsembleResult | null>(null);
   const mountainStairsRef = useRef<MountainStoneStairsReturnData | null>(null);
-  const [inGuanyinShrineRange, setInGuanyinShrineRange] = useState(false);
-  const [activePilgrimageRitual, setActivePilgrimageRitual] = useState<PilgrimageRitualType>('NONE');
+  const activePilgrimageRitualRef = useRef<PilgrimageRitualType>('NONE');
   const [activeBlessingText, setActiveBlessingText] = useState<string | null>(null);
   const [isSutraReaderOpen, setIsSutraReaderOpen] = useState(false);
   const isSutraReaderOpenRef = useRef(false);
@@ -765,8 +765,8 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
   // NGHI THỨC HÀNH HƯƠNG QUÁN ÂM ĐẠI ĐIỆN (THẮP HƯƠNG, VÁI LẠY, CẦU NGUYỆN)
   // =========================================================================
   const handleLightIncenseGuanyin = useCallback(() => {
-    if (activePilgrimageRitual !== 'NONE') return;
-    setActivePilgrimageRitual('LIGHT_INCENSE');
+    if (activePilgrimageRitualRef.current !== 'NONE') return;
+    activePilgrimageRitualRef.current = 'LIGHT_INCENSE';
     monkPoseRef.current = 'INCENSE_BOW';
     useZenBridge.getState().setMonkPose('INCENSE_BOW');
 
@@ -791,15 +791,15 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       }
       monkPoseRef.current = 'STAND';
       useZenBridge.getState().setMonkPose('STAND');
-      setActivePilgrimageRitual('NONE');
+      activePilgrimageRitualRef.current = 'NONE';
       soundEngine.playSingingBowl();
       propsRef.current.onAddMerit(40, 50, 40, '🪔 Thắp Hương Trầm Trước Tượng Quán Thế Âm');
     }, 3500);
-  }, [activePilgrimageRitual]);
+  }, []);
 
   const handleProstrateBowGuanyin = useCallback(() => {
-    if (activePilgrimageRitual !== 'NONE') return;
-    setActivePilgrimageRitual('PROSTRATE_BOW');
+    if (activePilgrimageRitualRef.current !== 'NONE') return;
+    activePilgrimageRitualRef.current = 'PROSTRATE_BOW';
 
     monkPoseRef.current = 'SIT_EDGE';
     useZenBridge.getState().setMonkPose('SIT_EDGE');
@@ -825,15 +825,15 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     setTimeout(() => {
       monkPoseRef.current = 'STAND';
       useZenBridge.getState().setMonkPose('STAND');
-      setActivePilgrimageRitual('NONE');
+      activePilgrimageRitualRef.current = 'NONE';
       soundEngine.playSingingBowl();
       propsRef.current.onAddMerit(50, 50, 40, '🙏 Đảnh Lễ Tam Bái Quán Thế Âm Bồ Tát');
     }, 4200);
-  }, [activePilgrimageRitual, handleTriggerMeditationBow]);
+  }, [handleTriggerMeditationBow]);
 
   const handlePrayGuanyin = useCallback(() => {
-    if (activePilgrimageRitual !== 'NONE') return;
-    setActivePilgrimageRitual('MEDITATION_PRAY');
+    if (activePilgrimageRitualRef.current !== 'NONE') return;
+    activePilgrimageRitualRef.current = 'MEDITATION_PRAY';
     monkPoseRef.current = 'INCENSE_BOW';
     useZenBridge.getState().setMonkPose('INCENSE_BOW');
     playerRotationRef.current = 0;
@@ -848,12 +848,12 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     const fullBlessing = `【 ${verse.title} 】\n\n${verse.invoking}\n\n${verse.verse}\n\n${verse.blessing}`;
     setActiveBlessingText(fullBlessing);
     propsRef.current.onAddMerit(35, 50, 40, '✨ Khấn Nguyện Trước Quán Thế Âm Bồ Tát');
-  }, [activePilgrimageRitual]);
+  }, []);
 
   const handleCloseBlessing = useCallback(() => {
     stopAbbotVoice();
     setActiveBlessingText(null);
-    setActivePilgrimageRitual('NONE');
+    activePilgrimageRitualRef.current = 'NONE';
     monkPoseRef.current = 'STAND';
     useZenBridge.getState().setMonkPose('STAND');
   }, []);
@@ -3066,9 +3066,9 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
             soundEngine.stopWoodenFishRhythm();
             stopAbbotVoice();
           }
-          if (activePilgrimageRitual !== 'NONE') {
-            setActivePilgrimageRitual('NONE');
-            if (activeBlessingText) setActiveBlessingText(null);
+          if (activePilgrimageRitualRef.current !== 'NONE') {
+            activePilgrimageRitualRef.current = 'NONE';
+            setActiveBlessingText(null);
           }
 
           // Distance-based stride accumulator (STRIDE_STEP_DIST = 0.75m)
@@ -3384,40 +3384,45 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
                 icon: '🚶',
               });
             } else if (zKey === 'GUANYIN_HALL') {
-              actionsList.push({
-                title: 'Nhận Nhang (Chú Tiểu Tuệ Duyên)',
-                action: () => {
-                  soundEngine.playSingingBowl();
-                  p.onAddMerit(25, 50, 40, '🪔 Nhận Nhang Trầm Thanh Tịnh');
-                  useZenBridge.getState().setTeaNpcDialogue({
-                    speaker: 'Chú Tiểu Tuệ Duyên',
-                    role: 'Người Trao Nhang • Quán Âm Điện',
-                    avatar: '🪔',
-                    text: 'A Di Đà Phật! Con kính gửi thí chủ bó nhang trầm thanh tịnh. Thí chủ hãy thắp 3 nén nhang trước tôn tượng Quán Thế Âm Bồ Tát với tất cả tấm lòng chí thành nhé.',
-                    gatha: '🪷 Kệ Dâng Hương:\n"Khói hương thanh khiết ngút trời mây,\nĐảnh lễ Quán Âm dạ chứa chan.\nNguyện cõi nhân gian tiêu nghiệp chướng,\nThân tâm an lạc phước muôn vàn."'
-                  });
+              actionsList.push(
+                { title: 'Thắp Hương', action: handleLightIncenseGuanyin, icon: '🪔' },
+                { title: 'Vái Lạy', action: handleProstrateBowGuanyin, icon: '🙏' },
+                { title: 'Cầu Nguyện', action: handlePrayGuanyin, icon: '✨' },
+                {
+                  title: 'Nhận Nhang (Tuệ Duyên)',
+                  action: () => {
+                    soundEngine.playSingingBowl();
+                    p.onAddMerit(25, 50, 40, '🪔 Nhận Nhang Trầm Thanh Tịnh');
+                    useZenBridge.getState().setTeaNpcDialogue({
+                      speaker: 'Chú Tiểu Tuệ Duyên',
+                      role: 'Người Trao Nhang • Quán Âm Điện',
+                      avatar: '🪔',
+                      text: 'A Di Đà Phật! Con kính gửi thí chủ bó nhang trầm thanh tịnh. Thí chủ hãy thắp 3 nén nhang trước tôn tượng Quán Thế Âm Bồ Tát với tất cả tấm lòng chí thành nhé.',
+                      gatha: '🪷 Kệ Dâng Hương:\n"Khói hương thanh khiết ngút trời mây,\nĐảnh lễ Quán Âm dạ chứa chan.\nNguyện cõi nhân gian tiêu nghiệp chướng,\nThân tâm an lạc phước muôn vàn."'
+                    });
+                  },
+                  icon: '🪔'
                 },
-                icon: '🪔'
-              });
-              actionsList.push({
-                title: 'Đàm Đạo (Chú Tiểu Tuệ Tịnh)',
-                action: () => {
-                  soundEngine.playWoodenFish();
-                  p.onAddMerit(25, 50, 40, '✨ Đàm Đạo Lau Chùi Quét Lá Thiền Môn');
-                  useZenBridge.getState().setTeaNpcDialogue({
-                    speaker: 'Chú Tiểu Tuệ Tịnh',
-                    role: 'Người Dọn Dẹp • Quán Âm Điện',
-                    avatar: '🧹',
-                    text: 'A Di Đà Phật! Mỗi ngày lau chùi lư hương, quét sạch lá sen rơi, con thấy tâm mình cũng như được gột rửa bao nhiêu bụi trần phiền não, trở về sự thanh tịnh ban sơ.',
-                    gatha: '📜 Kệ Quét Lá Đài Sen:\n"Lau sạch bụi trần gương sáng tỏ,\nQuét tan phiền não dạ an nhiên.\nHoa sen ngọc nở trên đài biếc,\nTâm Phật rạng ngời dứt đảo điên."'
-                  });
-                },
-                icon: '🧹'
-              });
+                {
+                  title: 'Đàm Đạo (Tuệ Tịnh)',
+                  action: () => {
+                    soundEngine.playWoodenFish();
+                    p.onAddMerit(25, 50, 40, '✨ Đàm Đạo Lau Chùi Quét Lá Thiền Môn');
+                    useZenBridge.getState().setTeaNpcDialogue({
+                      speaker: 'Chú Tiểu Tuệ Tịnh',
+                      role: 'Người Dọn Dẹp • Quán Âm Điện',
+                      avatar: '🧹',
+                      text: 'A Di Đà Phật! Mỗi ngày lau chùi lư hương, quét sạch lá sen rơi, con thấy tâm mình cũng như được gột rửa bao nhiêu bụi trần phiền não, trở về sự thanh tịnh ban sơ.',
+                      gatha: '📜 Kệ Quét Lá Đài Sen:\n"Lau sạch bụi trần gương sáng tỏ,\nQuét tan phiền não dạ an nhiên.\nHoa sen ngọc nở trên đài biếc,\nTâm Phật rạng ngời dứt đảo điên."'
+                    });
+                  },
+                  icon: '🧹'
+                }
+              );
             } else if (zKey === 'BALCONY') {
               actionsList.push({ title: 'Ngắm Cảnh Mây Núi Lầu Cao', action: () => p.onAddMerit(20, 50, 40, 'An Nhiên Vọng Cảnh'), icon: '🪟' });
             }
-            useZenBridge.getState().setNearInteractions(actionsList);
+            useZenBridge.getState().setNearInteractions(buildZoneNearActions(actionsList));
           }
         } else if (currentZoneIdRef.current !== '') {
           currentZoneIdRef.current = '';
@@ -4192,14 +4197,8 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       }
 
       // ──────────────────────────────────────────────────────────────────
-      // QUÁN ÂM ĐẠI ĐIỆN: KIỂM TRA CỰ LY CHIÊM BÁI & CẬP NHẬT HOẠT ẢNH (Distance LOD)
+      // QUÁN ÂM ĐẠI ĐIỆN: CẬP NHẬT HOẠT ẢNH TÔN TƯỢNG & NPC (Distance LOD)
       // ──────────────────────────────────────────────────────────────────
-      const inShrine = playerPosRef.current.x >= 18.0 && playerPosRef.current.x <= 48.0 &&
-        playerPosRef.current.z >= 28.0 && playerPosRef.current.z <= 56.0;
-      if (inShrine !== inGuanyinShrineRange) {
-        setInGuanyinShrineRange(inShrine);
-      }
-
       accumGuanyinDelta += delta;
       accumShrineNpcDelta += delta;
       const shrineDx = playerPosRef.current.x - 33;
@@ -4534,13 +4533,8 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         onToggleNightMode={() => setIsNightMode((prev) => !prev)}
       />
 
-      {/* HUD 3 Nút Nghi Thức Chiêm Bái & Lời Chúc Phúc Quán Âm Đại Điện */}
+      {/* Modal Văn Khấn Quán Âm Đại Điện (Định danh chung với thanh hành động hợp nhất) */}
       <PilgrimageActionHud
-        inShrineRange={inGuanyinShrineRange}
-        activeRitual={activePilgrimageRitual}
-        onLightIncense={handleLightIncenseGuanyin}
-        onProstrateBow={handleProstrateBowGuanyin}
-        onMeditationPray={handlePrayGuanyin}
         activeBlessing={activeBlessingText}
         onCloseBlessing={handleCloseBlessing}
       />
