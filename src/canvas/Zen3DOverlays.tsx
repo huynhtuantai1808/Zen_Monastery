@@ -42,6 +42,7 @@ interface Zen3DOverlaysProps {
   templeZones: TempleZoneInfo[];
   isNightMode: boolean;
   onToggleNightMode: () => void;
+  isImmersiveMode?: boolean;
 }
 
 export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
@@ -52,6 +53,7 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
   templeZones,
   isNightMode,
   onToggleNightMode,
+  isImmersiveMode = false,
 }) => {
   // Bridge State Subscriptions (Selective re-renders only when relevant slice updates)
   const currentZone = useZenBridge((s) => s.currentZone);
@@ -343,7 +345,7 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
   return (
     <>
       {/* "ON RAINY DAYS" WATERCOLOR ANIME TITLE BADGE */}
-      {isAtPond && (
+      {!isImmersiveMode && isAtPond && (
         isCompactLandscape ? (
           <div className="zen-safe-x absolute top-[88px] left-2 z-20 pointer-events-auto select-none">
             <button
@@ -414,7 +416,7 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
       )}
 
       {/* ON RAINY DAYS & LOTUS POND INTERACTIVE CONTROLLER */}
-      {isAtPond && (
+      {!isImmersiveMode && isAtPond && (
         <div
           className={`zen-safe-x absolute z-30 pointer-events-auto flex items-center bg-stone-900/92 backdrop-blur-md rounded-2xl border border-emerald-500/40 shadow-2xl ${
             isCompactLandscape
@@ -469,7 +471,7 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
       )}
 
       {/* INDOOR SANCTUARY / ROOM BADGE */}
-      {currentBuilding && (
+      {!isImmersiveMode && currentBuilding && (
         <div
           className={`zen-safe-x absolute z-30 pointer-events-none animate-fadeIn ${
             isCompactLandscape
@@ -487,7 +489,7 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
       )}
 
       {/* TOP BANNER: CURRENT TEMPLE ZONE NOTIFICATION */}
-      {zoneBanner && (
+      {!isImmersiveMode && zoneBanner && (
         <div
           className={`zen-safe-x absolute left-1/2 -translate-x-1/2 z-30 pointer-events-auto animate-fadeIn ${
             isCompactLandscape
@@ -916,12 +918,16 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
 
       {/* UNIFIED ZONE ACTION PILLS (Single Action Selection Bar) */}
       {nearInteractions.length > 0 && (
-        isCompactLandscape ? (
+        isCompactLandscape || isImmersiveMode ? (
           <div
             style={{
-              bottom: 'calc(3.9rem + env(safe-area-inset-bottom, 0px))',
+              bottom: isImmersiveMode
+                ? 'max(0.75rem, env(safe-area-inset-bottom, 0px))'
+                : 'calc(3.9rem + env(safe-area-inset-bottom, 0px))',
               left: 'calc(10.25rem + env(safe-area-inset-left, 0px))',
-              right: 'calc(11.25rem + env(safe-area-inset-right, 0px))',
+              right: isImmersiveMode
+                ? 'max(0.75rem, env(safe-area-inset-right, 0px))'
+                : 'calc(11.25rem + env(safe-area-inset-right, 0px))',
             }}
             className="fixed z-30 pointer-events-auto flex items-center justify-start sm:justify-center gap-1.5 overflow-x-auto scrollbar-none touch-pan-x px-1"
           >
@@ -955,6 +961,7 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
       )}
 
       {/* TOP-LEFT EXPLORATION & CAMERA BAR (Tách rõ khỏi thanh trên cùng) */}
+      {!isImmersiveMode && (
       <div
         className={`zen-landscape-subbar zen-safe-x absolute top-[62px] sm:top-[68px] left-2 sm:left-5 z-30 pointer-events-auto flex items-center gap-1.5 ${
           isCompactLandscape ? 'max-w-[44vw] flex-nowrap' : 'flex-wrap max-w-[66vw]'
@@ -1032,8 +1039,10 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
           </button>
         )}
       </div>
+      )}
 
       {/* TOP-RIGHT QUICK PLAYER ACTIONS (Thưởng Trà + Thắp Nhang không trùng lặp) */}
+      {!isImmersiveMode && (
       <div className="zen-landscape-subbar zen-safe-x absolute top-[62px] sm:top-[68px] right-2 sm:right-5 z-30 pointer-events-auto flex items-center gap-1.5">
         {onDrinkTea && (
           <button
@@ -1064,9 +1073,16 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
           <span>{isIncenseBowing ? 'Đang Vái...' : 'Thắp Nhang'}</span>
         </button>
       </div>
+      )}
 
       {/* ON-SCREEN DIRECTIONAL D-PAD CONTROLLER & SPRINT TOGGLE (Direct WebGL Input Bridge) */}
-      <div className="zen-landscape-dpad zen-safe-x absolute bottom-16 sm:bottom-18 left-2 sm:left-6 z-30 pointer-events-auto flex items-end gap-2 touch-none">
+      <div
+        className={`zen-safe-x absolute left-2 sm:left-6 z-30 pointer-events-auto flex items-end gap-2 touch-none ${
+          isImmersiveMode
+            ? 'bottom-3 zen-safe-bottom scale-90 origin-bottom-left'
+            : 'zen-landscape-dpad bottom-16 sm:bottom-18'
+        }`}
+      >
         <div className="flex flex-col items-center">
           <button
             type="button"
@@ -1143,6 +1159,7 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
       </div>
 
       {/* BOTTOM DOCK: RESPONSIVE & DRAG-SCROLLABLE 14 ARCHITECTURAL ZONES DOCK (T024) */}
+      {!isImmersiveMode && (
       <div className="zen-landscape-bottom-dock zen-safe-bottom zen-safe-x absolute bottom-2 sm:bottom-3 left-2 right-2 sm:left-6 sm:right-6 z-20 pointer-events-auto">
         {/* Expanded 14-Zones Grid Drawer for Small Screens & Quick Overview */}
         {isZonesGridOpen && (
@@ -1318,6 +1335,7 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
           </button>
         </div>
       </div>
+      )}
 
       {/* MODAL THẢ HOA ĐĂNG CẦU NGUYỆN BÊN HỒ SEN CHÙA MỘT CỘT */}
       {isLanternModalOpen && (

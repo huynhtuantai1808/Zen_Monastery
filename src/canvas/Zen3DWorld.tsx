@@ -26,6 +26,7 @@ interface Zen3DWorldProps {
   onDrinkTea?: () => void;
   onAddMerit: (amount: number, x: number, y: number, label?: string) => void;
   spendStamina: (amount: number) => boolean;
+  isImmersiveMode?: boolean;
 }
 
 import type {
@@ -169,6 +170,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
   onDrinkTea,
   onAddMerit,
   spendStamina,
+  isImmersiveMode = false,
 }) => {
   const performanceSettings = useGameStore((state) => state.performanceSettings);
   const activeProfileRef = useRef<PerformanceProfile>(resolvePerformanceProfile(performanceSettings));
@@ -4425,12 +4427,33 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       if (!container || !renderer || !camera) return;
       const w = container.clientWidth || window.innerWidth;
       const h = container.clientHeight || window.innerHeight;
+      if (w <= 0 || h <= 0) return;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, activeProfileRef.current.renderScaleCap));
     };
+
+    const orientationTimers: number[] = [];
+    const handleDelayedResize = () => {
+      handleResize();
+      orientationTimers.push(window.setTimeout(handleResize, 120));
+      orientationTimers.push(window.setTimeout(handleResize, 300));
+    };
+
     window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleDelayedResize);
+    document.addEventListener('fullscreenchange', handleDelayedResize);
+    document.addEventListener('webkitfullscreenchange', handleDelayedResize);
+    window.visualViewport?.addEventListener('resize', handleResize);
+
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            handleResize();
+          })
+        : null;
+    resizeObserver?.observe(container);
 
     const handleVisibilityChange = () => {
       if (document.hidden) {
@@ -4457,7 +4480,13 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         clearTimeout(tueTamTimeoutId);
       }
       unsubBell();
+      resizeObserver?.disconnect();
+      orientationTimers.forEach((id) => window.clearTimeout(id));
       window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleDelayedResize);
+      document.removeEventListener('fullscreenchange', handleDelayedResize);
+      document.removeEventListener('webkitfullscreenchange', handleDelayedResize);
+      window.visualViewport?.removeEventListener('resize', handleResize);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       disposeSharedTextures();
       disposeCachedFaceTextures();
@@ -4531,6 +4560,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         templeZones={TEMPLE_ZONES}
         isNightMode={isNightMode}
         onToggleNightMode={() => setIsNightMode((prev) => !prev)}
+        isImmersiveMode={isImmersiveMode}
       />
 
       {/* Modal Văn Khấn Quán Âm Đại Điện (Định danh chung với thanh hành động hợp nhất) */}

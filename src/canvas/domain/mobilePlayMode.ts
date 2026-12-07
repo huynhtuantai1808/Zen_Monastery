@@ -41,6 +41,26 @@ export interface ExitActionPlan {
   readonly shouldUnlockOrientation: boolean;
 }
 
+export interface AutoFullscreenRetryContext {
+  readonly isPhoneViewport: boolean;
+  readonly isLandscape: boolean;
+  readonly hasUserExited: boolean;
+  readonly isFullscreen: boolean;
+  readonly isStandalone: boolean;
+  readonly isExitedStandby: boolean;
+  readonly strategy: FullscreenStrategy;
+}
+
+export type FullscreenTriggerAction =
+  | 'EXIT_NATIVE_FULLSCREEN'
+  | 'ENTER_NATIVE_FULLSCREEN'
+  | 'TOGGLE_IN_APP_IMMERSIVE';
+
+export interface FullscreenTriggerInput {
+  readonly isFullscreenActive: boolean;
+  readonly strategy: FullscreenStrategy;
+}
+
 const MAX_PHONE_SHORT_EDGE_PX = 540;
 const MAX_COMPACT_LANDSCAPE_HEIGHT_PX = 500;
 
@@ -141,4 +161,39 @@ export function resolveBackButtonAction(context: BackNavigationContext): ExitAct
     action: 'SHOW_EXITED_STANDBY',
     shouldUnlockOrientation: true,
   };
+}
+
+/**
+ * Determines whether valid gesture listeners (click / touchend) should attempt
+ * automatic native fullscreen + landscape lock without fighting an explicit user exit.
+ */
+export function shouldAttemptGestureFullscreen(
+  context: AutoFullscreenRetryContext | null | undefined
+): boolean {
+  if (!context) return false;
+  if (context.isPhoneViewport !== true) return false;
+  if (context.strategy !== 'NATIVE_API') return false;
+  if (context.hasUserExited === true) return false;
+  if (context.isFullscreen === true) return false;
+  if (context.isStandalone === true) return false;
+  if (context.isExitedStandby === true) return false;
+  return true;
+}
+
+/**
+ * Resolves what tapping a fullscreen toggle control should do on the current browser:
+ * - Exit native fullscreen if currently active.
+ * - Request native OS fullscreen if supported.
+ * - Toggle In-App Immersive Cinema Mode when browser tabs block native OS fullscreen (e.g. iOS).
+ */
+export function resolveFullscreenTriggerAction(
+  input: FullscreenTriggerInput | null | undefined
+): FullscreenTriggerAction {
+  if (input?.isFullscreenActive === true) {
+    return 'EXIT_NATIVE_FULLSCREEN';
+  }
+  if (input?.strategy === 'NATIVE_API') {
+    return 'ENTER_NATIVE_FULLSCREEN';
+  }
+  return 'TOGGLE_IN_APP_IMMERSIVE';
 }

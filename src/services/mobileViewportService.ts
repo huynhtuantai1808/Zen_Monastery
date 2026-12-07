@@ -9,6 +9,7 @@ import {
 
 interface WebkitDocument extends Document {
   webkitFullscreenElement?: Element | null;
+  webkitFullscreenEnabled?: boolean;
   webkitExitFullscreen?: () => Promise<void> | void;
 }
 
@@ -64,8 +65,9 @@ export function isFullscreenSupported(): boolean {
 
 function docSupportsFullscreen(): boolean {
   if (typeof document === 'undefined') return false;
-  if ('fullscreenEnabled' in document) {
-    return Boolean(document.fullscreenEnabled);
+  const doc = document as WebkitDocument;
+  if ('fullscreenEnabled' in doc || 'webkitFullscreenEnabled' in doc) {
+    return Boolean(doc.fullscreenEnabled || doc.webkitFullscreenEnabled);
   }
   return true;
 }

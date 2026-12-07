@@ -17,7 +17,11 @@ import { TopHeaderHUD } from './components/TopHeaderHUD';
 import { MobilePlayOverlay } from './components/MobilePlayOverlay';
 import { ZenModalFallback } from './components/lazy/ZenModalFallback';
 import { communitySessionService } from './community/application/CommunitySessionService';
-import { resolveBackButtonAction } from './canvas/domain/mobilePlayMode';
+import {
+  resolveBackButtonAction,
+  resolveFullscreenTriggerAction,
+  shouldAttemptGestureFullscreen,
+} from './canvas/domain/mobilePlayMode';
 import { getInitialLoadBudget } from './services/initialLoadBudgetService';
 import {
   exitFullscreenAndUnlock,
@@ -98,6 +102,7 @@ export default function App() {
   const [showPostExitBar, setShowPostExitBar] = useState<boolean>(false);
   const [isExitedStandby, setIsExitedStandby] = useState<boolean>(false);
   const [showFullscreenGuide, setShowFullscreenGuide] = useState<boolean>(false);
+  const [isImmersiveMode, setIsImmersiveMode] = useState<boolean>(false);
 
   const {
     profile: mobileProfile,
@@ -113,37 +118,73 @@ export default function App() {
     requestExitFullscreen,
   } = useMobilePlayMode();
 
-  // Tự động xin Full Màn Hình + Xoay Ngang khi truy cập từ trình duyệt hỗ trợ Fullscreen API (Android/WebView)
+  const activeImmersiveMode = isImmersiveMode && !isExitedStandby && !isFullscreen;
+
+  // Tự động xin Full Màn Hình + Xoay Ngang khi truy cập từ trình duyệt hỗ trợ Fullscreen API (Android/Chrome/WebView)
   useEffect(() => {
-    if (
-      !mobileProfile.isPhoneViewport ||
-      hasUserExited ||
-      isFullscreen ||
-      isStandalone ||
-      isExitedStandby ||
-      fullscreenStrategy !== 'NATIVE_API'
-    ) {
+    const canRetry = shouldAttemptGestureFullscreen({
+      isPhoneViewport: mobileProfile.isPhoneViewport,
+      isLandscape: mobileProfile.isLandscape,
+      hasUserExited,
+      isFullscreen,
+      isStandalone,
+      isExitedStandby,
+      strategy: fullscreenStrategy,
+    });
+    if (!canRetry) {
       return;
     }
 
-    // Thử kích hoạt ngay khi mở link (hoạt động trực tiếp trên WebView/trình duyệt cho phép)
-    void requestEnterFullscreenLandscape();
+    let cancelled = false;
+    let attemptInFlight = false;
 
-    // Dự phòng trên Chrome/Edge Android: tự động vào Full Màn Hình + Ngang ngay chạm đầu tiên
-    const handleFirstGesture = (e: Event) => {
+    const tryEnter = async () => {
+      if (cancelled || attemptInFlight) return;
+      attemptInFlight = true;
+      try {
+        const res = await requestEnterFullscreenLandscape();
+        if (!cancelled && res.fullscreenEntered) {
+          cleanup();
+        }
+      } finally {
+        attemptInFlight = false;
+      }
+    };
+
+    // Thử kích hoạt ngay khi mở link hoặc vừa xoay ngang (WebView/PWA cho phép)
+    void tryEnter();
+
+    // Sử dụng click / touchend (User Activation hợp lệ trên Chromium/WebKit thay vì pointerdown)
+    // Không đặt { once: true } để nếu lần chạm đầu bị hủy (kéo/cuộn hoặc chưa xoay), lần chạm hợp lệ tiếp theo vẫn kích hoạt được
+    const handleValidGesture = (e: Event) => {
       const target = e.target as HTMLElement | null;
       if (target?.closest('[data-no-auto-fullscreen="true"]')) {
         return;
       }
-      void requestEnterFullscreenLandscape();
+      void tryEnter();
     };
 
-    window.addEventListener('pointerdown', handleFirstGesture, { once: true, capture: true });
+    const handleOrientationAttempt = () => {
+      void tryEnter();
+    };
+
+    function cleanup() {
+      window.removeEventListener('click', handleValidGesture, true);
+      window.removeEventListener('touchend', handleValidGesture, true);
+      window.removeEventListener('orientationchange', handleOrientationAttempt);
+    }
+
+    window.addEventListener('click', handleValidGesture, { capture: true, passive: true });
+    window.addEventListener('touchend', handleValidGesture, { capture: true, passive: true });
+    window.addEventListener('orientationchange', handleOrientationAttempt);
+
     return () => {
-      window.removeEventListener('pointerdown', handleFirstGesture, true);
+      cancelled = true;
+      cleanup();
     };
   }, [
     mobileProfile.isPhoneViewport,
+    mobileProfile.isLandscape,
     hasUserExited,
     isFullscreen,
     isStandalone,
@@ -154,17 +195,51 @@ export default function App() {
 
   const handleExplicitFullscreenTrigger = useCallback(async () => {
     setShowPostExitBar(false);
-    const result = await requestEnterFullscreenLandscape();
-    if (!result.fullscreenEntered && result.strategy !== 'ALREADY_STANDALONE') {
+    const triggerAction = resolveFullscreenTriggerAction({
+      isFullscreenActive: isFullscreen,
+      strategy: fullscreenStrategy,
+    });
+
+    if (triggerAction === 'EXIT_NATIVE_FULLSCREEN') {
+      setIsImmersiveMode(false);
+      await requestExitFullscreen();
+      return;
+    }
+
+    if (triggerAction === 'ENTER_NATIVE_FULLSCREEN') {
+      const result = await requestEnterFullscreenLandscape();
+      if (!result.fullscreenEntered) {
+        if (mobileProfile.isLandscape) {
+          setIsImmersiveMode(true);
+        } else {
+          setShowFullscreenGuide(true);
+        }
+      }
+      return;
+    }
+
+    // IOS_HOME_SCREEN / UNSUPPORTED / ALREADY_STANDALONE:
+    // Nếu đang nằm ngang -> bật/tắt ngay Chế Độ Mở Rộng Toàn Cảnh (ẩn HUD phụ) để tăng khung hình 3D tức thì
+    // Nếu đang cầm dọc -> mở hướng dẫn xoay ngang + Thêm vào Màn hình chính
+    if (mobileProfile.isLandscape) {
+      setIsImmersiveMode((prev) => !prev);
+    } else {
       setShowFullscreenGuide(true);
     }
-  }, [requestEnterFullscreenLandscape]);
+  }, [
+    isFullscreen,
+    fullscreenStrategy,
+    mobileProfile.isLandscape,
+    requestExitFullscreen,
+    requestEnterFullscreenLandscape,
+  ]);
 
   const visiblePostExitBar = showPostExitBar && !isFullscreen;
 
   const handleLeavePage = useCallback(() => {
     void exitFullscreenAndUnlock();
     setHasUserExited(true);
+    setIsImmersiveMode(false);
     setShowPostExitBar(false);
     if (window.history.length > 1 || Boolean(document.referrer)) {
       window.history.back();
@@ -177,6 +252,7 @@ export default function App() {
   }, [setHasUserExited]);
 
   const handleBackExit = useCallback(() => {
+    setIsImmersiveMode(false);
     const plan = resolveBackButtonAction({
       isFullscreen,
       historyLength: window.history.length,
@@ -331,7 +407,7 @@ export default function App() {
   return (
     <div
       onClick={() => soundEngine.initContext()}
-      className={`relative w-[100dvw] h-[100dvh] overflow-hidden bg-stone-950 text-stone-100 select-none font-sans flex flex-col ${
+      className={`relative w-full h-[100dvh] overflow-hidden bg-stone-950 text-stone-100 select-none font-sans flex flex-col ${
         performanceSettings.liteUi ? 'low-fx' : ''
       }`}
     >
@@ -339,6 +415,7 @@ export default function App() {
           1. FLOATING TOP HUD (COMPONENT HÓA TÁCH BIỆT)
           ========================================================= */}
       {/* TOP HUD */}
+      {!activeImmersiveMode && (
       <TopHeaderHUD
         timePhase={timePhase}
         isRaining={isRaining}
@@ -377,12 +454,14 @@ export default function App() {
         onBackExit={handleBackExit}
         onToggleFullscreen={isStandalone ? undefined : handleToggleFullscreen}
       />
+      )}
 
       {/* LỚP ĐIỀU PHỐI FULLSCREEN NGANG & NÚT THOÁT CHO ĐIỆN THOẠI */}
       <MobilePlayOverlay
         profile={mobileProfile}
         fullscreenStrategy={fullscreenStrategy}
         isFullscreen={isFullscreen}
+        isImmersiveMode={activeImmersiveMode}
         hasUserExited={hasUserExited}
         showPostExitBar={visiblePostExitBar}
         isExitedStandby={isExitedStandby}
@@ -397,6 +476,8 @@ export default function App() {
         onDismissPostExitBar={() => setShowPostExitBar(false)}
         onDismissFullscreenGuide={() => setShowFullscreenGuide(false)}
         onDismissFullscreenPill={dismissFullscreenPill}
+        onToggleImmersiveMode={() => setIsImmersiveMode((prev) => !prev)}
+        onOpenFullscreenGuide={() => setShowFullscreenGuide(true)}
         onResumeFromStandby={() => {
           setIsExitedStandby(false);
           void handleExplicitFullscreenTrigger();
@@ -569,8 +650,9 @@ export default function App() {
             onAddMerit={(amount, x, y, label) => addMerit(amount, x, y, label)}
             onDrinkTea={handleDrinkTea}
             spendStamina={spendStaminaHandler}
+            isImmersiveMode={activeImmersiveMode}
           />
-          <CommunityDockHUD />
+          {!activeImmersiveMode && <CommunityDockHUD />}
         </Suspense>
       </main>
 
