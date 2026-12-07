@@ -106,6 +106,12 @@ import {
   stepAutoTourWaitTimer,
 } from './domain/autoTourNavigation';
 import { buildZoneNearActions } from './domain/zoneActionMenu';
+import {
+  DEFAULT_RAINY_DAYS_CAMERA_DISTANCE,
+  clampCameraDistance,
+  computePinchCameraDistance,
+  computeTouchSpanPx,
+} from './domain/cameraZoom';
 import { RemotePlayerPool } from './world/npcs/remotePlayerPool';
 import { communitySessionService } from '../community/application/CommunitySessionService';
 import { useCommunityStore } from '../community/infrastructure/useCommunityStore';
@@ -196,12 +202,15 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
   const cameraYawRef = useRef<number>(0); // 0 = Facing forward into monastery grounds towards north
   const cameraPitchRef = useRef<number>(-0.12); // Slightly looking up/level, showing surroundings & pagoda
   const cameraDistRef = useRef<number>(6.5); // Natural distance behind monk
+  const targetCameraDistRef = useRef<number>(6.5);
   const targetCameraYawRef = useRef<number>(0);
   const targetCameraPitchRef = useRef<number>(-0.12);
   const pointerDownButtonRef = useRef<number>(-1);
   const smoothedCamFloorYRef = useRef<number>(0.42);
   const cameraLookAtRef = useRef<THREE.Vector3>(new THREE.Vector3(0, 1.6, 58));
   const isDraggingOrbitRef = useRef<boolean>(false);
+  const isPinchingZoomRef = useRef<boolean>(false);
+  const pinchPrevSpanRef = useRef<number>(0);
   const dragStartPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const lastPointerDownPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
@@ -1279,15 +1288,18 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     useZenBridge.getState().setCameraMode(next);
     if (next === 'ON_RAINY_DAYS') {
       cameraDistRef.current = 14.0;
+      targetCameraDistRef.current = 14.0;
       cameraPitchRef.current = 0.55;
       cameraYawRef.current = Math.PI * 0.25;
     } else if (next === 'THIRD_PERSON') {
       cameraPitchRef.current = -0.12;
       cameraDistRef.current = 6.5;
+      targetCameraDistRef.current = 6.5;
       cameraYawRef.current = 0;
     } else {
       cameraPitchRef.current = 0.86;
       cameraDistRef.current = 24.0;
+      targetCameraDistRef.current = 24.0;
       cameraYawRef.current = Math.PI * 0.78;
     }
     targetCameraYawRef.current = cameraYawRef.current;
@@ -1397,10 +1409,12 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     if (cameraModeRef.current === 'THIRD_PERSON') {
       cameraPitchRef.current = -0.12;
       cameraDistRef.current = 6.5;
+      targetCameraDistRef.current = 6.5;
       cameraYawRef.current = 0;
     } else {
       cameraPitchRef.current = 0.86;
       cameraDistRef.current = 24.0;
+      targetCameraDistRef.current = 24.0;
       cameraYawRef.current = Math.PI * 0.78;
     }
     targetCameraYawRef.current = cameraYawRef.current;
@@ -1662,6 +1676,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     renderer.shadowMap.type = THREE.PCFShadowMap; // Bỏ chữ soft (PCFSoftShadowMap -> PCFShadowMap)
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.25;
+    renderer.domElement.style.touchAction = 'none';
     rendererRef.current = renderer;
 
     while (container.firstChild) {
@@ -2535,16 +2550,46 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     window.addEventListener('mousemove', handlePointerMove);
     window.addEventListener('mouseup', handlePointerUp);
 
-    // Touch Support for Mobile (Zero-Allocation in-place coordinates)
+    // Touch Support for Mobile: 1-finger orbit + 2-finger pinch-to-zoom (Zero-Allocation)
     const handleTouchStart = (e: TouchEvent) => {
-      if (e.touches.length === 1) {
+      if (e.touches.length === 2) {
+        isDraggingOrbitRef.current = false;
+        isPinchingZoomRef.current = true;
+        pinchPrevSpanRef.current = computeTouchSpanPx(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        if (e.cancelable) e.preventDefault();
+      } else if (e.touches.length === 1) {
+        isPinchingZoomRef.current = false;
+        pinchPrevSpanRef.current = 0;
         isDraggingOrbitRef.current = true;
         dragStartPosRef.current.x = e.touches[0].clientX;
         dragStartPosRef.current.y = e.touches[0].clientY;
       }
     };
     const handleTouchMove = (e: TouchEvent) => {
-      if (!isDraggingOrbitRef.current || e.touches.length !== 1) return;
+      if (e.touches.length === 2) {
+        isDraggingOrbitRef.current = false;
+        const nextSpan = computeTouchSpanPx(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        if (!isPinchingZoomRef.current || pinchPrevSpanRef.current <= 0) {
+          isPinchingZoomRef.current = true;
+          pinchPrevSpanRef.current = nextSpan;
+        } else if (nextSpan > 0) {
+          targetCameraDistRef.current = computePinchCameraDistance({
+            currentDistance: targetCameraDistRef.current,
+            prevSpanPx: pinchPrevSpanRef.current,
+            nextSpanPx: nextSpan,
+          });
+          pinchPrevSpanRef.current = nextSpan;
+        }
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
+      if (!isDraggingOrbitRef.current || isPinchingZoomRef.current || e.touches.length !== 1) return;
       const dx = e.touches[0].clientX - dragStartPosRef.current.x;
       const dy = e.touches[0].clientY - dragStartPosRef.current.y;
       dragStartPosRef.current.x = e.touches[0].clientX;
@@ -2553,17 +2598,30 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       targetCameraYawRef.current -= dx * 0.007;
       targetCameraPitchRef.current = Math.max(-0.90, Math.min(0.92, targetCameraPitchRef.current + dy * 0.005));
     };
-    const handleTouchEnd = () => {
-      isDraggingOrbitRef.current = false;
+    const handleTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) {
+        isPinchingZoomRef.current = false;
+        pinchPrevSpanRef.current = 0;
+      }
+      if (e.touches.length === 1) {
+        isDraggingOrbitRef.current = true;
+        dragStartPosRef.current.x = e.touches[0].clientX;
+        dragStartPosRef.current.y = e.touches[0].clientY;
+      } else if (e.touches.length === 0) {
+        isDraggingOrbitRef.current = false;
+      }
     };
-    renderer.domElement.addEventListener('touchstart', handleTouchStart, { passive: true });
-    window.addEventListener('touchmove', handleTouchMove, { passive: true });
+    renderer.domElement.addEventListener('touchstart', handleTouchStart, { passive: false });
+    renderer.domElement.addEventListener('touchmove', handleTouchMove, { passive: false });
     window.addEventListener('touchend', handleTouchEnd);
+    window.addEventListener('touchcancel', handleTouchEnd);
 
     // Mouse Wheel Zoom
     const handleWheel = (e: WheelEvent) => {
       e.preventDefault();
-      cameraDistRef.current = Math.max(3.5, Math.min(30.0, cameraDistRef.current + e.deltaY * 0.015));
+      targetCameraDistRef.current = clampCameraDistance(
+        targetCameraDistRef.current + e.deltaY * 0.015
+      );
     };
     renderer.domElement.addEventListener('wheel', handleWheel, { passive: false });
 
@@ -3468,24 +3526,26 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         while (diffYaw > Math.PI) diffYaw -= Math.PI * 2;
         cameraYawRef.current += diffYaw * 0.22;
         cameraPitchRef.current += (targetCameraPitchRef.current - cameraPitchRef.current) * 0.22;
+        cameraDistRef.current += (targetCameraDistRef.current - cameraDistRef.current) * 0.25;
 
         const dist = cameraDistRef.current;
         const pitch = cameraPitchRef.current; // ranges from -0.90 (looking up at sky/pagoda) to 0.92 (looking down)
         const yaw = cameraYawRef.current;
 
         if (cameraModeRef.current === 'ON_RAINY_DAYS') {
-          // Góc nhìn toàn cảnh từ trên cao chiêm bái Chùa Một Cột & Đầm Sen Linh Chiểu
-          const targetCamX = -26.0;
-          const targetCamY = 18.5;
-          const targetCamZ = 49.5;
+          // Góc nhìn toàn cảnh từ trên cao chiêm bái Chùa Một Cột & Đầm Sen Linh Chiểu (hỗ trợ zoom)
+          const rainZoomScale = dist / DEFAULT_RAINY_DAYS_CAMERA_DISTANCE;
+          const lookTargetX = -26.0;
+          const lookTargetY = 3.6;
+          const lookTargetZ = 34.0;
+
+          const targetCamX = lookTargetX;
+          const targetCamY = lookTargetY + 14.9 * rainZoomScale;
+          const targetCamZ = lookTargetZ + 15.5 * rainZoomScale;
 
           camera.position.x += (targetCamX - camera.position.x) * 0.08;
           camera.position.y += (targetCamY - camera.position.y) * 0.08;
           camera.position.z += (targetCamZ - camera.position.z) * 0.08;
-
-          const lookTargetX = -26.0;
-          const lookTargetY = 3.6;
-          const lookTargetZ = 34.0;
 
           cameraLookAtRef.current.x += (lookTargetX - cameraLookAtRef.current.x) * 0.1;
           cameraLookAtRef.current.y += (lookTargetY - cameraLookAtRef.current.y) * 0.1;
@@ -4507,8 +4567,9 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       window.removeEventListener('mousemove', handlePointerMove);
       window.removeEventListener('mouseup', handlePointerUp);
       renderer.domElement.removeEventListener('touchstart', handleTouchStart);
-      window.removeEventListener('touchmove', handleTouchMove);
+      renderer.domElement.removeEventListener('touchmove', handleTouchMove);
       window.removeEventListener('touchend', handleTouchEnd);
+      window.removeEventListener('touchcancel', handleTouchEnd);
       renderer.domElement.removeEventListener('wheel', handleWheel);
 
       // Giải phóng bộ nhớ RAM & VRAM: dispose toàn bộ Geometries, Materials và Textures khi unmount/chuyển cảnh

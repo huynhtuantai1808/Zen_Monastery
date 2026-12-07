@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft, Maximize2, Minimize2, RotateCw, Share, Smartphone, X } from 'lucide-react';
+import { ArrowLeft, Maximize2, RotateCw, Share, Smartphone, X } from 'lucide-react';
 import type { FullscreenStrategy, MobileLayoutProfile } from '../canvas/domain/mobilePlayMode';
 
 interface MobilePlayOverlayProps {
@@ -186,47 +186,33 @@ export const MobilePlayOverlay: React.FC<MobilePlayOverlayProps> = ({
           </div>
         )}
 
-      {/* 3b. Thanh nổi tối giản khi đang bật In-App Immersive Cinema Mode (trên iOS Safari/Chrome tab) */}
-      {isImmersiveMode && (
-        <>
-          <div className="fixed top-2 left-2 z-50 zen-safe-top zen-safe-x pointer-events-auto">
+      {/* 3b. Chip hướng dẫn gọn (chỉ hiện nếu đang Immersive trên iOS tab thường để chỉ cách ẩn thanh Safari/Chrome 100%, không đè TopHeaderHUD) */}
+      {isImmersiveMode &&
+        fullscreenStrategy === 'IOS_HOME_SCREEN' &&
+        !dismissedFullscreenPill &&
+        !showFullscreenGuide && (
+          <div className="zen-landscape-subbar zen-safe-top fixed top-[50px] left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex items-center rounded-full bg-amber-950/85 border border-amber-400/50 shadow-xl backdrop-blur-md overflow-hidden">
             <button
               type="button"
               data-no-auto-fullscreen="true"
-              onClick={onToggleImmersiveMode}
-              className="zen-touch-target h-8 px-2.5 rounded-xl bg-stone-950/75 hover:bg-stone-900 border border-rose-400/50 text-rose-100 text-[11px] font-heading font-bold flex items-center gap-1 shadow-xl backdrop-blur-md cursor-pointer"
+              onClick={onOpenFullscreenGuide}
+              className="h-7 pl-2.5 pr-1.5 text-amber-200 text-[11px] font-heading font-bold flex items-center gap-1 cursor-pointer hover:bg-white/10 transition whitespace-nowrap"
+              title="Cách ẩn hẳn thanh địa chỉ Safari / Chrome trên iPhone"
             >
-              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Hiện HUD</span>
+              <Share className="w-3 h-3 shrink-0" aria-hidden="true" />
+              <span>Ẩn Thanh iOS 100%</span>
             </button>
-          </div>
-
-          <div className="fixed top-2 right-2 z-50 zen-safe-top zen-safe-x pointer-events-auto flex items-center gap-1.5">
-            {fullscreenStrategy === 'IOS_HOME_SCREEN' && (
-              <button
-                type="button"
-                data-no-auto-fullscreen="true"
-                onClick={onOpenFullscreenGuide}
-                className="zen-touch-target h-8 px-2.5 rounded-xl bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/55 text-amber-200 text-[11px] font-heading font-bold flex items-center gap-1 shadow-xl backdrop-blur-md cursor-pointer"
-                title="Cách ẩn hẳn thanh địa chỉ Safari / Chrome trên iPhone"
-              >
-                <Share className="w-3 h-3" aria-hidden="true" />
-                <span>Ẩn Thanh iOS 100%</span>
-              </button>
-            )}
             <button
               type="button"
               data-no-auto-fullscreen="true"
-              onClick={onToggleImmersiveMode}
-              aria-label="Thu gọn lại giao diện thường"
-              title="Thu gọn lại giao diện thường"
-              className="zen-touch-target h-8 w-8 rounded-xl bg-stone-950/75 hover:bg-stone-900 border border-pink-400/50 text-pink-200 flex items-center justify-center shadow-xl backdrop-blur-md cursor-pointer"
+              onClick={onDismissFullscreenPill}
+              aria-label="Ẩn gợi ý cài đặt iPhone"
+              className="h-7 pr-2 pl-1 text-amber-200/80 hover:text-white hover:bg-white/10 cursor-pointer flex items-center justify-center transition"
             >
-              <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <X className="w-3 h-3" aria-hidden="true" />
             </button>
           </div>
-        </>
-      )}
+        )}
 
       {/* 4. Hướng dẫn Full Màn Hình & Xoay Ngang dành riêng cho iOS Safari / Chrome hoặc trình duyệt chặn Fullscreen API */}
       {showFullscreenGuide && (

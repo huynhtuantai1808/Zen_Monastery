@@ -412,10 +412,9 @@ export default function App() {
       }`}
     >
       {/* =========================================================
-          1. FLOATING TOP HUD (COMPONENT HÓA TÁCH BIỆT)
+          1. FLOATING TOP HUD (THANH NHÂN VẬT - LUÔN HIỂN THỊ GỌN KỂ CẢ KHI FULL)
           ========================================================= */}
       {/* TOP HUD */}
-      {!activeImmersiveMode && (
       <TopHeaderHUD
         timePhase={timePhase}
         isRaining={isRaining}
@@ -424,6 +423,7 @@ export default function App() {
         isBellRinging={isBellRinging}
         ambientBellActive={ambientBellActive}
         isFullscreen={isFullscreen}
+        isImmersiveMode={activeImmersiveMode}
         isPhoneViewport={mobileProfile.isPhoneViewport}
         isCompactLandscape={mobileProfile.isCompactLandscape}
         onToggleAmbientBell={() => setAmbientBellActive((prev) => !prev)}
@@ -454,7 +454,6 @@ export default function App() {
         onBackExit={handleBackExit}
         onToggleFullscreen={isStandalone ? undefined : handleToggleFullscreen}
       />
-      )}
 
       {/* LỚP ĐIỀU PHỐI FULLSCREEN NGANG & NÚT THOÁT CHO ĐIỆN THOẠI */}
       <MobilePlayOverlay

@@ -30,6 +30,7 @@ interface TopHeaderHUDProps {
   isBellRinging: boolean;
   ambientBellActive?: boolean;
   isFullscreen?: boolean;
+  isImmersiveMode?: boolean;
   isPhoneViewport?: boolean;
   isCompactLandscape?: boolean;
   onToggleAmbientBell?: () => void;
@@ -56,6 +57,7 @@ export const TopHeaderHUD: React.FC<TopHeaderHUDProps> = ({
   isBellRinging,
   ambientBellActive = true,
   isFullscreen = false,
+  isImmersiveMode = false,
   isPhoneViewport = false,
   isCompactLandscape = false,
   onToggleAmbientBell,
@@ -341,21 +343,21 @@ export const TopHeaderHUD: React.FC<TopHeaderHUDProps> = ({
             <span>Nhiệm Vụ</span>
           </button>
 
-          {/* Toàn màn hình */}
+          {/* Toàn màn hình / Mở rộng toàn cảnh */}
           {onToggleFullscreen && (
             <button
               type="button"
               data-no-auto-fullscreen="true"
               onClick={onToggleFullscreen}
-              aria-label={isFullscreen ? 'Thu nhỏ màn hình' : 'Mở toàn màn hình ngang'}
-              title={isFullscreen ? 'Thu nhỏ màn hình' : 'Mở toàn màn hình ngang'}
+              aria-label={isFullscreen || isImmersiveMode ? 'Thu nhỏ màn hình' : 'Mở toàn màn hình ngang'}
+              title={isFullscreen || isImmersiveMode ? 'Thu nhỏ màn hình' : 'Mở toàn màn hình ngang'}
               className={`zen-touch-target w-8 h-8 rounded-xl border transition cursor-pointer shadow-md flex items-center justify-center shrink-0 ${
-                isFullscreen
+                isFullscreen || isImmersiveMode
                   ? 'bg-pink-500/25 border-pink-400/60 text-pink-200 hover:bg-pink-500/35'
                   : 'bg-stone-900 hover:bg-stone-800 border-stone-700 text-stone-200'
               }`}
             >
-              {isFullscreen ? (
+              {isFullscreen || isImmersiveMode ? (
                 <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
               ) : (
                 <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
