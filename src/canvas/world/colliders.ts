@@ -921,7 +921,7 @@ export const TEMPLE_ZONES: TempleZoneInfo[] = [
     desc: 'Không gian Hậu Điện uy nghiêm thờ Tổ Sư Bồ Đề Đạt Ma với đôi hạc ngự quy, hoành phi Vạn Đức Tôn Tổ, kết nối vườn thiền sỏi trắng, Nhà Bếp Hương Tích Trù và Giếng Ngọc Cổ.',
     pos: { x: 0.0, y: 0.58, z: -39.2 },
     actionKey: 'BACK_GARDEN',
-    camera: { yaw: 0, pitch: -0.15, dist: 9.0, mode: 'THIRD_PERSON' },
+    camera: { yaw: 0, pitch: -0.08, dist: 7.4, mode: 'THIRD_PERSON' },
     facingAngle: Math.PI,
     tourAction: 'INCENSE_BOW',
     tourSound: 'bowl',

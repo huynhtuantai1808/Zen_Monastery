@@ -112,6 +112,11 @@ import {
   computePinchCameraDistance,
   computeTouchSpanPx,
 } from './domain/cameraZoom';
+import {
+  CAMERA_BLOCKER_VOLUMES,
+  resolveCameraSpringArm,
+  type CameraSpringArmResult,
+} from './domain/cameraCollision';
 import { RemotePlayerPool } from './world/npcs/remotePlayerPool';
 import { communitySessionService } from '../community/application/CommunitySessionService';
 import { useCommunityStore } from '../community/infrastructure/useCommunityStore';
@@ -203,6 +208,8 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
   const cameraPitchRef = useRef<number>(-0.12); // Slightly looking up/level, showing surroundings & pagoda
   const cameraDistRef = useRef<number>(6.5); // Natural distance behind monk
   const targetCameraDistRef = useRef<number>(6.5);
+  const smoothedSpringDistRef = useRef<number>(6.5);
+  const springArmOutRef = useRef<CameraSpringArmResult>({ x: 0, y: 3, z: 6, distance: 6.5, obstructed: false });
   const targetCameraYawRef = useRef<number>(0);
   const targetCameraPitchRef = useRef<number>(-0.12);
   const pointerDownButtonRef = useRef<number>(-1);
@@ -333,6 +340,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
   const meditationRoofsRef = useRef<THREE.Group[]>([]);
   const libraryRoofsRef = useRef<THREE.Group[]>([]);
   const bellRoofsRef = useRef<THREE.Group[]>([]);
+  const hauDienRoofsRef = useRef<THREE.Group[]>([]);
 
   // Environment Animated objects refs
   const bellMeshRef = useRef<THREE.Mesh | null>(null);
@@ -1294,17 +1302,20 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     if (next === 'ON_RAINY_DAYS') {
       cameraDistRef.current = 14.0;
       targetCameraDistRef.current = 14.0;
+      smoothedSpringDistRef.current = 14.0;
       cameraPitchRef.current = 0.55;
       cameraYawRef.current = Math.PI * 0.25;
     } else if (next === 'THIRD_PERSON') {
       cameraPitchRef.current = -0.12;
       cameraDistRef.current = 6.5;
       targetCameraDistRef.current = 6.5;
+      smoothedSpringDistRef.current = 6.5;
       cameraYawRef.current = 0;
     } else {
       cameraPitchRef.current = 0.86;
       cameraDistRef.current = 24.0;
       targetCameraDistRef.current = 24.0;
+      smoothedSpringDistRef.current = 24.0;
       cameraYawRef.current = Math.PI * 0.78;
     }
     targetCameraYawRef.current = cameraYawRef.current;
@@ -1415,11 +1426,13 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       cameraPitchRef.current = -0.12;
       cameraDistRef.current = 6.5;
       targetCameraDistRef.current = 6.5;
+      smoothedSpringDistRef.current = 6.5;
       cameraYawRef.current = 0;
     } else {
       cameraPitchRef.current = 0.86;
       cameraDistRef.current = 24.0;
       targetCameraDistRef.current = 24.0;
+      smoothedSpringDistRef.current = 24.0;
       cameraYawRef.current = Math.PI * 0.78;
     }
     targetCameraYawRef.current = cameraYawRef.current;
@@ -2284,6 +2297,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       nightLightsRef
     );
     bambooLeavesRef.current = backCourtyardData.bambooCulms;
+    hauDienRoofsRef.current = backCourtyardData.hauDienRoofs;
     kitchenSmokeRef.current = backCourtyardData.kitchenSmoke;
     scene.add(backCourtyardData.group);
 
@@ -2732,11 +2746,13 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     const meditationRoofMats = collectRoofMaterials(meditationRoofsRef.current);
     const libraryRoofMats = collectRoofMaterials(libraryRoofsRef.current);
     const bellRoofMats = collectRoofMaterials(bellRoofsRef.current);
+    const hauDienRoofMats = collectRoofMaterials(hauDienRoofsRef.current);
 
     let sanctuaryRoofOpacity = 1.0;
     let meditationRoofOpacity = 1.0;
     let libraryRoofOpacity = 1.0;
     let bellRoofOpacity = 1.0;
+    let hauDienRoofOpacity = 1.0;
 
     const updateRoofOpacity = (mats: THREE.MeshStandardMaterial[], cur: number, target: number) => {
       if (Math.abs(cur - target) < 0.005) {
@@ -3564,6 +3580,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         const inMeditation = Math.hypot(currentP.x - (-24), currentP.z - 6) < 8;
         const inLibrary = Math.hypot(currentP.x - 28.5, currentP.z - 13) < 9.5;
         const inBell = Math.hypot(currentP.x - (-26), currentP.z - (-20)) < 7;
+        const inHauDien = Math.abs(currentP.x) <= 8.8 && currentP.z >= -43.2 && currentP.z <= -36.4;
 
         let buildingName: string | null = null;
         if (inSanctuary) buildingName = 'Đại Hùng Bảo Điện (Phòng Thờ)';
@@ -3571,18 +3588,20 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         else if (inMeditation) buildingName = 'Thiền Trà Quán (Hiên Trà Nguyệt Môn)';
         else if (inLibrary) buildingName = 'Tàng Kinh Các (Phòng Kinh Sách)';
         else if (inBell) buildingName = 'Nội Thất Lầu Chuông';
+        else if (inHauDien) buildingName = 'Hậu Điện (Nhà Tổ Đạt Ma)';
 
         if (buildingName !== currentBuildingStateRef.current) {
           currentBuildingStateRef.current = buildingName;
           useZenBridge.getState().setCurrentBuilding(buildingName);
         }
 
-        // Fast optimized roof fading (Thiền Trà Quán preserves full ceiling & rafters; other roofs fade gently only on steep top-down camera)
-        const topDownView = cameraPitchRef.current > 0.25;
+        // Fast optimized roof fading (Thiền Trà Quán preserves full ceiling & rafters; other roofs fade gently on indoor overhead angles)
+        const topDownView = cameraPitchRef.current > 0.16;
         sanctuaryRoofOpacity = updateRoofOpacity(sanctuaryRoofMats, sanctuaryRoofOpacity, inSanctuary && topDownView ? 0.22 : 1.0);
         meditationRoofOpacity = updateRoofOpacity(meditationRoofMats, meditationRoofOpacity, 1.0);
         libraryRoofOpacity = updateRoofOpacity(libraryRoofMats, libraryRoofOpacity, inLibrary && topDownView ? 0.22 : 1.0);
         bellRoofOpacity = updateRoofOpacity(bellRoofMats, bellRoofOpacity, inBell && topDownView ? 0.22 : 1.0);
+        hauDienRoofOpacity = updateRoofOpacity(hauDienRoofMats, hauDienRoofOpacity, inHauDien && topDownView ? 0.22 : 1.0);
 
         // ==========================================
         // PANORAMIC 3RD-PERSON CAMERA INTERPOLATION (CAN LOOK UP & AROUND)
@@ -3630,18 +3649,48 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
           const pivotY = currentP.y + 1.4;
           const pivotZ = currentP.z;
 
-          // Camera placed behind character along reverse look vector
-          const targetCamX = pivotX - forwardDirX * dist;
-          const targetCamZ = pivotZ - forwardDirZ * dist;
-          const camFloorY = getTerrainFloorElevation(targetCamX, targetCamZ, currentP.y);
+          // Desired camera position behind character along reverse look vector
+          const desiredCamX = pivotX - forwardDirX * dist;
+          const desiredCamZ = pivotZ - forwardDirZ * dist;
+          const camFloorY = getTerrainFloorElevation(desiredCamX, desiredCamZ, currentP.y);
           // Smooth floor elevation to eliminate vertical jerking when camera crosses stair steps or podium edge
           smoothedCamFloorYRef.current += (camFloorY - smoothedCamFloorYRef.current) * 0.15;
-          const targetCamY = Math.max(smoothedCamFloorYRef.current + 0.35, pivotY - forwardDirY * dist);
+          const desiredCamY = Math.max(smoothedCamFloorYRef.current + 0.35, pivotY - forwardDirY * dist);
 
-          // Synchronized interpolation rates (0.16) for both position and look-at to eliminate skew/wobble
-          camera.position.x += (targetCamX - camera.position.x) * 0.16;
-          camera.position.y += (targetCamY - camera.position.y) * 0.16;
-          camera.position.z += (targetCamZ - camera.position.z) * 0.16;
+          // Zero-Allocation Spring-Arm Wall/Building Collision across all 15 monastery scenes
+          const springOut = resolveCameraSpringArm(
+            pivotX,
+            pivotY,
+            pivotZ,
+            desiredCamX,
+            desiredCamY,
+            desiredCamZ,
+            CAMERA_BLOCKER_VOLUMES,
+            springArmOutRef.current
+          );
+
+          const fullRayDist = Math.hypot(desiredCamX - pivotX, desiredCamY - pivotY, desiredCamZ - pivotZ);
+          if (springOut.obstructed && fullRayDist > 0.001) {
+            const lerpRate = springOut.distance < smoothedSpringDistRef.current ? 0.45 : 0.18;
+            smoothedSpringDistRef.current += (springOut.distance - smoothedSpringDistRef.current) * lerpRate;
+            const safeDist = Math.min(springOut.distance, smoothedSpringDistRef.current);
+            const armRatio = safeDist / fullRayDist;
+            const targetCamX = pivotX + (desiredCamX - pivotX) * armRatio;
+            const targetCamY = pivotY + (desiredCamY - pivotY) * armRatio;
+            const targetCamZ = pivotZ + (desiredCamZ - pivotZ) * armRatio;
+            camera.position.x += (targetCamX - camera.position.x) * 0.42;
+            camera.position.y += (targetCamY - camera.position.y) * 0.42;
+            camera.position.z += (targetCamZ - camera.position.z) * 0.42;
+          } else {
+            smoothedSpringDistRef.current += (fullRayDist - smoothedSpringDistRef.current) * 0.16;
+            const armRatio = fullRayDist > 0.001 ? Math.min(1.0, smoothedSpringDistRef.current / fullRayDist) : 1.0;
+            const targetCamX = pivotX + (desiredCamX - pivotX) * armRatio;
+            const targetCamY = pivotY + (desiredCamY - pivotY) * armRatio;
+            const targetCamZ = pivotZ + (desiredCamZ - pivotZ) * armRatio;
+            camera.position.x += (targetCamX - camera.position.x) * 0.18;
+            camera.position.y += (targetCamY - camera.position.y) * 0.18;
+            camera.position.z += (targetCamZ - camera.position.z) * 0.18;
+          }
 
           // Look-at target placed well ahead along forward look direction
           const lookAheadDist = 20.0;
@@ -4665,6 +4714,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
           }
         }
       });
+      hauDienRoofsRef.current = [];
       scenePointLights.length = 0;
       nightLightsList.length = 0;
       nightLightsSet.clear();

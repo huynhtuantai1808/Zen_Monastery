@@ -5,6 +5,7 @@ import { createStylizedCurvedRoof, createStylizedStoneLantern } from './environm
 export interface BackCourtyardReturnData {
   group: THREE.Group;
   bambooCulms: THREE.Group[];
+  hauDienRoofs: THREE.Group[];
   kitchenSmoke: THREE.Points;
   woodStationAnchor: THREE.Vector3;
   wellStationAnchor: THREE.Vector3;
@@ -1086,12 +1087,14 @@ export function createBackCourtyardEnsemble(
   // 7. ĐẠI ĐIỆN HẬU TỔ (HẬU ĐIỆN / NHÀ TỔ: TỌA ĐỘ WORLD X = 0, Z = -37.0)
   // Tôn tạo đại điện 5 gian uy nghiêm thờ Tổ Sư Bồ Đề Đạt Ma & Vườn Thiền
   // =========================================================================
-  const hauDienStructure = createHauDienAncestralHallStructure(materials, nightLightsRef);
+  const hauDienRoofs: THREE.Group[] = [];
+  const hauDienStructure = createHauDienAncestralHallStructure(materials, nightLightsRef, hauDienRoofs);
   backGardenGroup.add(hauDienStructure);
 
   return {
     group: backGardenGroup,
     bambooCulms,
+    hauDienRoofs,
     kitchenSmoke,
     woodStationAnchor: new THREE.Vector3(-2.0, 0.50, -45.5),
     wellStationAnchor: new THREE.Vector3(12.0, 0.46, -43.5),
@@ -1109,7 +1112,8 @@ export function createBackCourtyardEnsemble(
  */
 function createHauDienAncestralHallStructure(
   materials: BackCourtyardEnsembleMaterials,
-  nightLightsRef: React.MutableRefObject<THREE.PointLight[]>
+  nightLightsRef: React.MutableRefObject<THREE.PointLight[]>,
+  hauDienRoofs: THREE.Group[]
 ): THREE.Group {
   const hauDienGroup = new THREE.Group();
   hauDienGroup.position.set(0, 0, 10.2); // World coordinates: X = 0, Z = -39.8 (2.4m clear behind Main Hall)
@@ -1260,6 +1264,7 @@ function createHauDienAncestralHallStructure(
   const roof = createStylizedCurvedRoof(18.5, 7.8, matRoofTile, 2.75, matWoodLim);
   roof.position.set(0, 5.45, 0);
   hauDienGroup.add(roof);
+  hauDienRoofs.push(roof);
 
   // Ridge Ornaments: Flaming Jewel at center ridge
   const jewelCalabash = new THREE.Mesh(
