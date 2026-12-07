@@ -1,6 +1,12 @@
 import React from 'react';
 import * as THREE from 'three';
 import { createStylizedCurvedRoof, createStylizedStoneLantern } from './environmentProps';
+import {
+  createBodhidharmaStatue,
+  createCalligraphyPlaque,
+  createCraneOnTurtle,
+  createTripodIncenseBurner,
+} from './hauDienAltarSculpture';
 
 export interface BackCourtyardReturnData {
   group: THREE.Group;
@@ -1296,118 +1302,43 @@ function createHauDienAncestralHallStructure(
   altarTrim.position.set(0, 0.86, 0);
   altarGroup.add(altarTrim);
 
+  const sculptureMaterials = {
+    matBronze,
+    matGoldGilt,
+    matBodhidharmaRobe,
+    matLacqueredRed,
+    matVelvetCushion,
+  };
+
   // Zen Patriarch Bodhidharma Statue (Tổ Sư Bồ Đề Đạt Ma)
-  const statueGroup = new THREE.Group();
+  const statueGroup = createBodhidharmaStatue(sculptureMaterials);
   statueGroup.position.set(0, 0.9, -0.15);
-
-  const lotusBase = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.75, 0.22, 16), matGoldGilt);
-  lotusBase.position.set(0, 0.11, 0);
-  statueGroup.add(lotusBase);
-
-  const robeBody = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, 1.05, 12), matBodhidharmaRobe);
-  robeBody.position.set(0, 0.72, 0);
-  robeBody.castShadow = true;
-  statueGroup.add(robeBody);
-
-  const monkHead = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), matBronze);
-  monkHead.position.set(0, 1.35, 0.05);
-  statueGroup.add(monkHead);
-
-  const beard = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.08, 0.35, 8), matBronze);
-  beard.position.set(0, 1.15, 0.2);
-  beard.rotation.x = 0.3;
-  statueGroup.add(beard);
-
-  const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.6, 8), matGoldGilt);
-  staff.position.set(0.42, 0.85, 0.18);
-  staff.rotation.z = -0.15;
-  statueGroup.add(staff);
-
-  const halo = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.03, 24), matGoldGilt);
-  halo.position.set(0, 1.45, -0.12);
-  halo.rotation.x = Math.PI / 2;
-  statueGroup.add(halo);
-
   altarGroup.add(statueGroup);
 
   // Pair of Bronze Cranes on Turtles (Hạc Ngự Quy)
   [-2.2, 2.2].forEach((craneX) => {
-    const craneGroup = new THREE.Group();
+    const craneGroup = createCraneOnTurtle(sculptureMaterials, {
+      side: craneX < 0 ? -1 : 1,
+    });
     craneGroup.position.set(craneX, 0, 0.1);
-
-    const turtle = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.42, 0.16, 8), matBronze);
-    turtle.position.set(0, 0.08, 0);
-    craneGroup.add(turtle);
-
-    const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 6), matBronze);
-    legL.position.set(-0.08, 0.48, 0);
-    craneGroup.add(legL);
-
-    const legR = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 6), matBronze);
-    legR.position.set(0.08, 0.48, 0);
-    craneGroup.add(legR);
-
-    const craneBody = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), matBronze);
-    craneBody.position.set(0, 0.88, 0);
-    craneGroup.add(craneBody);
-
-    const craneNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.6, 8), matBronze);
-    craneNeck.position.set(0, 1.2, 0.08);
-    craneNeck.rotation.x = 0.2;
-    craneGroup.add(craneNeck);
-
-    const lotusInBeak = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), matGoldGilt);
-    lotusInBeak.position.set(0, 1.55, 0.18);
-    craneGroup.add(lotusInBeak);
-
     altarGroup.add(craneGroup);
   });
 
   // Grand Bronze Tripod Incense Burner (Lư Hương Đồng Tam Bảo)
-  const burnerGroup = new THREE.Group();
+  const burnerGroup = createTripodIncenseBurner(sculptureMaterials);
   burnerGroup.position.set(0, 0, 0.9);
-
-  const burnerBody = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.38, 0.55, 16), matBronze);
-  burnerBody.position.set(0, 0.45, 0);
-  burnerGroup.add(burnerBody);
-
-  const burnerLid = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.32, 16), matBronze);
-  burnerLid.position.set(0, 0.85, 0);
-  burnerGroup.add(burnerLid);
-
-  const lionKnob = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), matGoldGilt);
-  lionKnob.position.set(0, 1.05, 0);
-  burnerGroup.add(lionKnob);
-
-  // Incense smoke
-  const burnerSmokeGeo = new THREE.BufferGeometry();
-  const smokePos = new Float32Array(18 * 3);
-  for (let s = 0; s < 18; s++) {
-    smokePos[s * 3] = (Math.random() - 0.5) * 0.2;
-    smokePos[s * 3 + 1] = 1.1 + Math.random() * 0.9;
-    smokePos[s * 3 + 2] = (Math.random() - 0.5) * 0.2;
-  }
-  burnerSmokeGeo.setAttribute('position', new THREE.BufferAttribute(smokePos, 3));
-  const burnerSmoke = new THREE.Points(
-    burnerSmokeGeo,
-    new THREE.PointsMaterial({
-      color: 0xfef08a,
-      size: 0.8,
-      transparent: true,
-      opacity: 0.35,
-    })
-  );
-  burnerGroup.add(burnerSmoke);
-
   altarGroup.add(burnerGroup);
 
   // Calligraphy Horizontal Plaque (Hoành Phi: "VẠN ĐỨC TÔN TỔ")
-  const hoanhPhi = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.9, 0.08), matLacqueredRed);
+  const hoanhPhi = createCalligraphyPlaque(sculptureMaterials, {
+    width: 3.6,
+    height: 0.9,
+    depth: 0.08,
+    title: 'VẠN ĐỨC TÔN TỔ',
+    subtitle: '萬 德 尊 祖',
+  });
   hoanhPhi.position.set(0, 4.2, -0.6);
-  const hoanhPhiBorder = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.98, 0.06), matGoldGilt);
-  hoanhPhiBorder.position.set(0, 4.2, -0.62);
   altarGroup.add(hoanhPhi);
-  altarGroup.add(hoanhPhiBorder);
 
   // 4 Red Velvet Meditation Cushions
   [-1.6, -0.55, 0.55, 1.6].forEach((cx) => {
@@ -1419,12 +1350,15 @@ function createHauDienAncestralHallStructure(
   hauDienGroup.add(altarGroup);
 
   // Front Entrance Plaque ("HẬU ĐIỆN • NHÀ TỔ")
-  const frontPlaque = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.75, 0.08), matLacqueredRed);
+  const frontPlaque = createCalligraphyPlaque(sculptureMaterials, {
+    width: 3.2,
+    height: 0.75,
+    depth: 0.08,
+    title: 'HẬU ĐIỆN • NHÀ TỔ',
+    subtitle: '後 殿 祖 堂',
+  });
   frontPlaque.position.set(0, 4.8, 2.3);
-  const frontPlaqueBorder = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.82, 0.06), matGoldGilt);
-  frontPlaqueBorder.position.set(0, 4.8, 2.28);
   hauDienGroup.add(frontPlaque);
-  hauDienGroup.add(frontPlaqueBorder);
 
   // Front Stone Lanterns flanking steps
   [-3.2, 3.2].forEach((lx) => {
