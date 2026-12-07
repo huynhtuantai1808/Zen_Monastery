@@ -95,26 +95,27 @@
 /* Compact phone landscape ergonomics (360-500px height) */
 @media (max-height: 500px) and (orientation: landscape) {
   .zen-landscape-top-bar {
-    padding-top: max(0.25rem, env(safe-area-inset-top, 0px));
-    padding-bottom: 0.25rem;
+    padding-top: max(0.2rem, env(safe-area-inset-top, 0px));
+    padding-bottom: 0.2rem;
   }
 
   .zen-landscape-subbar {
-    top: calc(3.5rem + env(safe-area-inset-top, 0px)) !important;
+    top: calc(3.15rem + env(safe-area-inset-top, 0px)) !important;
   }
 
   .zen-landscape-dpad {
-    bottom: calc(3.35rem + env(safe-area-inset-bottom, 0px)) !important;
-    transform: scale(0.86);
+    bottom: calc(3.85rem + env(safe-area-inset-bottom, 0px)) !important;
+    transform: scale(0.82);
     transform-origin: bottom left;
   }
 
   .zen-landscape-bottom-dock {
-    bottom: max(0.25rem, env(safe-area-inset-bottom, 0px)) !important;
+    bottom: max(0.2rem, env(safe-area-inset-bottom, 0px)) !important;
+    padding-bottom: 0 !important;
   }
 
   .zen-landscape-community-dock {
-    bottom: calc(3.25rem + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: calc(3.85rem + env(safe-area-inset-bottom, 0px)) !important;
   }
 }
 

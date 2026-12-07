@@ -77,7 +77,7 @@ export const CommunityDockHUD: React.FC = () => {
   return (
     <div
       style={{ maxHeight: 'calc(100dvh - 4.75rem)' }}
-      className="fixed bottom-16 sm:bottom-18 right-2 sm:right-5 z-30 max-w-[calc(100vw-1rem)] pointer-events-auto flex flex-col items-end gap-2 zen-landscape-community-dock"
+      className="fixed bottom-16 sm:bottom-18 right-2 sm:right-5 zen-safe-x z-30 max-w-[calc(100vw-1rem)] pointer-events-auto flex flex-col items-end gap-2 zen-landscape-community-dock"
     >
       {/* Incoming 1-1 Direct Call Prompt */}
       {directCall?.status === 'RINGING_IN' && (
@@ -331,7 +331,7 @@ export const CommunityDockHUD: React.FC = () => {
       )}
 
       {/* Compact Control Pill Bar */}
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
         <button
           type="button"
           onClick={() => void communitySessionService.togglePublicMic()}
@@ -340,7 +340,10 @@ export const CommunityDockHUD: React.FC = () => {
               ? 'Đang bật Voice công cộng theo khoảng cách gần (Nhấn để tắt)'
               : 'Bật Micro Voice công cộng theo khoảng cách gần'
           }
-          className={`px-3.5 py-2 rounded-2xl border text-xs font-heading font-bold flex items-center gap-1.5 shadow-xl cursor-pointer transition zen-touch-target ${
+          aria-label={publicMicEnabled ? 'Tắt Mic Gần' : 'Bật Mic Gần'}
+          className={`rounded-2xl border text-xs font-heading font-bold flex items-center justify-center gap-1.5 shadow-xl cursor-pointer transition zen-touch-target ${
+            profile.isCompactLandscape ? 'px-2.5 py-1.5 text-[11px]' : 'px-3.5 py-2'
+          } ${
             publicMicEnabled
               ? isSelfSpeaking
                 ? 'bg-emerald-500 text-stone-950 border-emerald-200 ring-2 ring-emerald-300/60'
@@ -349,13 +352,17 @@ export const CommunityDockHUD: React.FC = () => {
           }`}
         >
           {publicMicEnabled ? <Mic className="w-3.5 h-3.5 shrink-0" /> : <MicOff className="w-3.5 h-3.5 shrink-0" />}
-          <span className="hidden sm:inline">{publicMicEnabled ? 'Mic Gần: BẬT' : 'Mic Gần'}</span>
+          {!profile.isCompactLandscape && (
+            <span className="hidden sm:inline">{publicMicEnabled ? 'Mic Gần: BẬT' : 'Mic Gần'}</span>
+          )}
         </button>
 
         <button
           type="button"
           onClick={() => setIsExpanded((prev) => !prev)}
-          className="px-3.5 py-2 rounded-2xl anime-glass-panel border border-pink-400/40 hover:border-pink-300 text-xs font-heading font-bold text-pink-100 flex items-center gap-2 shadow-xl cursor-pointer transition zen-touch-target"
+          className={`rounded-2xl anime-glass-panel border border-pink-400/40 hover:border-pink-300 font-heading font-bold text-pink-100 flex items-center gap-1.5 sm:gap-2 shadow-xl cursor-pointer transition zen-touch-target whitespace-nowrap ${
+            profile.isCompactLandscape ? 'px-2.5 py-1.5 text-[11px]' : 'px-3.5 py-2 text-xs'
+          }`}
         >
           <span
             className={`w-2 h-2 rounded-full shrink-0 ${

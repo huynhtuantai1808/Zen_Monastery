@@ -23,6 +23,7 @@ import {
   Maximize2,
 } from 'lucide-react';
 import { soundEngine } from '../services/audioEngine';
+import { useMobilePlayMode } from '../services/mobileViewportService';
 import { speakAbbotVoice, stopAbbotVoice } from '../services/monkVoiceService';
 import { useZenBridge, zenWorldBridge, type TempleZoneInfo } from './bridge/zenWorldBridge';
 import {
@@ -336,27 +337,43 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
   };
 
   const isAtPond = cameraMode === 'ON_RAINY_DAYS' || currentZone?.id === 'pond';
+  const { profile: mobileProfile } = useMobilePlayMode();
+  const isCompactLandscape = mobileProfile.isCompactLandscape;
 
   return (
     <>
       {/* "ON RAINY DAYS" WATERCOLOR ANIME TITLE BADGE */}
       {isAtPond && (
-        <div className="absolute top-[106px] sm:top-[116px] left-3 sm:left-5 z-20 pointer-events-auto select-none animate-fadeIn flex flex-col">
-          <span className="font-serif text-2xl sm:text-3xl font-light tracking-wide text-white/95 drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)] flex items-center gap-2">
-            <span>On Rainy Days</span>
-          </span>
-          <span className="text-[11px] sm:text-xs font-serif text-emerald-200/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.8)] tracking-wider">
-            Hiên Chiếu Tatami Ven Suối Ngọc · Thanh Tịnh Mùa Hạ
-          </span>
-          <button
-            onClick={() => soundEngine.toggleBGM()}
-            className="mt-1.5 flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-400/60 backdrop-blur-md text-[11px] text-emerald-200 shadow-xl transition cursor-pointer self-start"
-            title="Bật/Tắt nhạc nền On Rainy Days"
-          >
-            <Music className="w-3.5 h-3.5 text-emerald-300" />
-            <span>Nhạc thư giãn · On Rainy Days</span>
-          </button>
-        </div>
+        isCompactLandscape ? (
+          <div className="zen-safe-x absolute top-[88px] left-2 z-20 pointer-events-auto select-none">
+            <button
+              type="button"
+              onClick={() => soundEngine.toggleBGM()}
+              className="h-7 px-2.5 rounded-full bg-emerald-950/88 hover:bg-emerald-900 border border-emerald-400/60 backdrop-blur-md text-[11px] font-serif text-emerald-200 shadow-lg flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              title="Bật/Tắt nhạc nền On Rainy Days"
+            >
+              <Music className="w-3 h-3 text-emerald-300 shrink-0" />
+              <span>On Rainy Days</span>
+            </button>
+          </div>
+        ) : (
+          <div className="absolute top-[106px] sm:top-[116px] left-3 sm:left-5 z-20 pointer-events-auto select-none animate-fadeIn flex flex-col">
+            <span className="font-serif text-2xl sm:text-3xl font-light tracking-wide text-white/95 drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)] flex items-center gap-2">
+              <span>On Rainy Days</span>
+            </span>
+            <span className="text-[11px] sm:text-xs font-serif text-emerald-200/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.8)] tracking-wider">
+              Hiên Chiếu Tatami Ven Suối Ngọc · Thanh Tịnh Mùa Hạ
+            </span>
+            <button
+              onClick={() => soundEngine.toggleBGM()}
+              className="mt-1.5 flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-400/60 backdrop-blur-md text-[11px] text-emerald-200 shadow-xl transition cursor-pointer self-start"
+              title="Bật/Tắt nhạc nền On Rainy Days"
+            >
+              <Music className="w-3.5 h-3.5 text-emerald-300" />
+              <span>Nhạc thư giãn · On Rainy Days</span>
+            </button>
+          </div>
+        )
       )}
 
       {/* KOMOREBI FOLIAGE CANOPY OVERLAY */}
@@ -398,7 +415,13 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
 
       {/* ON RAINY DAYS & LOTUS POND INTERACTIVE CONTROLLER */}
       {isAtPond && (
-        <div className="absolute top-[108px] sm:top-[118px] right-2 sm:right-5 z-30 pointer-events-auto flex items-center gap-1.5 bg-stone-900/92 backdrop-blur-md p-1.5 rounded-2xl border border-emerald-500/40 shadow-2xl">
+        <div
+          className={`zen-safe-x absolute z-30 pointer-events-auto flex items-center bg-stone-900/92 backdrop-blur-md rounded-2xl border border-emerald-500/40 shadow-2xl ${
+            isCompactLandscape
+              ? 'top-[88px] right-2 gap-1 p-1 max-w-[58vw] overflow-x-auto scrollbar-none'
+              : 'top-[108px] sm:top-[118px] right-2 sm:right-5 gap-1.5 p-1.5'
+          }`}
+        >
           <button
             onClick={() => {
               if (feedKoiCooldown > 0) return;
@@ -406,35 +429,37 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
               setFeedKoiCooldown(3);
             }}
             disabled={feedKoiCooldown > 0}
-            className={`px-3 py-1.5 rounded-xl text-xs font-serif font-bold transition flex items-center gap-1.5 cursor-pointer shadow-lg ${feedKoiCooldown > 0
+            className={`${isCompactLandscape ? 'px-2 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'} rounded-xl font-serif font-bold transition flex items-center gap-1 cursor-pointer shadow-lg whitespace-nowrap shrink-0 ${feedKoiCooldown > 0
               ? 'bg-stone-700/60 text-stone-400 cursor-not-allowed'
               : 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white shadow-amber-500/30 active:scale-95'
               }`}
             title="Rải mồi nuôi dưỡng đàn cá Koi (Hồi chiêu 3s)"
           >
-            <span>🐟 Cho Cá Ăn {feedKoiCooldown > 0 ? `(${feedKoiCooldown}s)` : ''}</span>
+            <span>
+              🐟 {isCompactLandscape ? 'Cá Koi' : 'Cho Cá Ăn'} {feedKoiCooldown > 0 ? `(${feedKoiCooldown}s)` : ''}
+            </span>
           </button>
-          <div className="w-[1px] h-5 bg-stone-700 mx-1 hidden sm:block" />
-          <span className="text-[11px] font-serif text-emerald-300 px-2 font-bold hidden md:inline">Tư thế:</span>
+          <div className="w-[1px] h-5 bg-stone-700 mx-0.5 hidden md:block shrink-0" />
+          <span className="text-[11px] font-serif text-emerald-300 px-2 font-bold hidden lg:inline shrink-0">Tư thế:</span>
           <button
             onClick={() => zenWorldBridge.commands.setMonkPose('LIE_DOWN')}
-            className={`px-2.5 py-1.5 rounded-xl text-xs font-serif font-bold transition flex items-center gap-1 cursor-pointer ${monkPose === 'LIE_DOWN' ? 'bg-emerald-500 text-stone-950 shadow-md' : 'text-stone-300 hover:bg-stone-800'
+            className={`${isCompactLandscape ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs'} rounded-xl font-serif font-bold transition flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${monkPose === 'LIE_DOWN' ? 'bg-emerald-500 text-stone-950 shadow-md' : 'text-stone-300 hover:bg-stone-800'
               }`}
             title="Nằm thảnh thơi dang rộng tay trên chiếu tatami"
           >
-            <span>🛌 Nằm dang tay</span>
+            <span>🛌 {isCompactLandscape ? 'Nằm' : 'Nằm dang tay'}</span>
           </button>
           <button
             onClick={() => zenWorldBridge.commands.setMonkPose('SIT_EDGE')}
-            className={`px-2.5 py-1.5 rounded-xl text-xs font-serif font-bold transition flex items-center gap-1 cursor-pointer ${monkPose === 'SIT_EDGE' ? 'bg-emerald-500 text-stone-950 shadow-md' : 'text-stone-300 hover:bg-stone-800'
+            className={`${isCompactLandscape ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs'} rounded-xl font-serif font-bold transition flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${monkPose === 'SIT_EDGE' ? 'bg-emerald-500 text-stone-950 shadow-md' : 'text-stone-300 hover:bg-stone-800'
               }`}
             title="Ngồi ven hiên gỗ thả chân ngắm cá Koi"
           >
-            <span>🌊 Ngồi thả chân</span>
+            <span>🌊 {isCompactLandscape ? 'Ngồi' : 'Ngồi thả chân'}</span>
           </button>
           <button
             onClick={() => zenWorldBridge.commands.setMonkPose('STAND')}
-            className={`px-2.5 py-1.5 rounded-xl text-xs font-serif font-bold transition flex items-center gap-1 cursor-pointer ${monkPose === 'STAND' ? 'bg-emerald-500 text-stone-950 shadow-md' : 'text-stone-300 hover:bg-stone-800'
+            className={`${isCompactLandscape ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs'} rounded-xl font-serif font-bold transition flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${monkPose === 'STAND' ? 'bg-emerald-500 text-stone-950 shadow-md' : 'text-stone-300 hover:bg-stone-800'
               }`}
             title="Đứng dậy bước đi dạo quanh khuôn viên chùa"
           >
@@ -445,9 +470,17 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
 
       {/* INDOOR SANCTUARY / ROOM BADGE */}
       {currentBuilding && (
-        <div className="absolute top-[108px] sm:top-[118px] right-3 sm:right-5 z-30 pointer-events-none animate-fadeIn">
-          <div className="px-3.5 py-1.5 rounded-full bg-amber-950/90 border border-amber-400/60 text-amber-200 text-xs font-serif font-bold shadow-2xl flex items-center gap-2 backdrop-blur-md">
-            <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+        <div
+          className={`zen-safe-x absolute z-30 pointer-events-none animate-fadeIn ${
+            isCompactLandscape
+              ? isAtPond
+                ? 'top-[124px] right-2'
+                : 'top-[88px] right-2'
+              : 'top-[108px] sm:top-[118px] right-3 sm:right-5'
+          }`}
+        >
+          <div className="px-3 py-1 rounded-full bg-amber-950/90 border border-amber-400/60 text-amber-200 text-[11px] sm:text-xs font-serif font-bold shadow-2xl flex items-center gap-1.5 backdrop-blur-md whitespace-nowrap">
+            <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
             <span>{currentBuilding}</span>
           </div>
         </div>
@@ -455,28 +488,53 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
 
       {/* TOP BANNER: CURRENT TEMPLE ZONE NOTIFICATION */}
       {zoneBanner && (
-        <div className="absolute top-[108px] sm:top-[118px] left-1/2 -translate-x-1/2 z-30 pointer-events-auto animate-fadeIn max-w-[92vw]">
-          <div className="anime-glass-panel border-2 border-pink-400/60 px-4 py-2 sm:px-6 sm:py-2.5 rounded-[24px] shadow-[0_12px_36px_rgba(244,114,182,0.35)] flex items-center gap-3">
-            <span className="text-2xl sm:text-3xl shrink-0 p-1.5 rounded-2xl bg-gradient-to-br from-pink-500/20 to-purple-500/20 border border-pink-400/40">
+        <div
+          className={`zen-safe-x absolute left-1/2 -translate-x-1/2 z-30 pointer-events-auto animate-fadeIn ${
+            isCompactLandscape
+              ? `${isAtPond ? 'top-[122px]' : 'top-[88px]'} max-w-[min(80vw,360px)]`
+              : 'top-[108px] sm:top-[118px] max-w-[92vw]'
+          }`}
+        >
+          <div
+            className={`anime-glass-panel border border-pink-400/60 shadow-[0_10px_28px_rgba(244,114,182,0.3)] flex items-center ${
+              isCompactLandscape
+                ? 'px-2.5 py-1 rounded-2xl gap-2'
+                : 'border-2 px-4 py-2 sm:px-6 sm:py-2.5 rounded-[24px] gap-3'
+            }`}
+          >
+            <span
+              className={`shrink-0 rounded-xl bg-gradient-to-br from-pink-500/20 to-purple-500/20 border border-pink-400/40 ${
+                isCompactLandscape ? 'text-base p-1' : 'text-2xl sm:text-3xl p-1.5 rounded-2xl'
+              }`}
+            >
               {zoneBanner.icon}
             </span>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-pink-400 shrink-0" />
-                <span className="font-heading font-black text-white text-sm sm:text-base drop-shadow">
+              <div className="flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-pink-400 shrink-0" />
+                <span
+                  className={`font-heading font-black text-white drop-shadow truncate ${
+                    isCompactLandscape ? 'text-xs' : 'text-sm sm:text-base'
+                  }`}
+                >
                   {zoneBanner.name}
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-200 border border-pink-400/30 text-[10px] font-mono font-bold">
-                  {zoneBanner.dimensions}
-                </span>
+                {!isCompactLandscape && (
+                  <span className="px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-200 border border-pink-400/30 text-[10px] font-mono font-bold shrink-0">
+                    {zoneBanner.dimensions}
+                  </span>
+                )}
               </div>
-              <div className="text-[11px] sm:text-xs text-purple-200/90 font-sans font-medium line-clamp-1">
-                {zoneBanner.subtitle}
-              </div>
+              {!isCompactLandscape && (
+                <div className="text-[11px] sm:text-xs text-purple-200/90 font-sans font-medium line-clamp-1">
+                  {zoneBanner.subtitle}
+                </div>
+              )}
             </div>
             <button
               onClick={() => useZenBridge.getState().setZoneBanner(null)}
-              className="text-purple-300 hover:text-white ml-2 text-xs p-1 cursor-pointer font-bold"
+              className="text-purple-300 hover:text-white ml-1 text-xs p-1 cursor-pointer font-bold shrink-0"
+              aria-label="Đóng thông báo khu vực"
             >
               ✕
             </button>
@@ -858,23 +916,50 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
 
       {/* UNIFIED ZONE ACTION PILLS (Single Action Selection Bar) */}
       {nearInteractions.length > 0 && (
-        <div className="zen-safe-x absolute bottom-24 sm:bottom-20 left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 max-w-[92vw]">
-          {nearInteractions.map((act, i) => (
-            <button
-              key={`${act.title}-${i}`}
-              type="button"
-              onClick={act.action}
-              className="h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl bg-gradient-to-r from-pink-500/95 via-rose-500/95 to-purple-600/95 hover:from-pink-400 hover:to-purple-500 text-white font-heading font-bold text-xs sm:text-[13px] shadow-[0_6px_20px_rgba(244,114,182,0.45)] flex items-center gap-1.5 active:scale-95 transition cursor-pointer border border-white/40 whitespace-nowrap"
-            >
-              <span className="text-sm sm:text-base shrink-0">{act.icon}</span>
-              <span>{act.title}</span>
-            </button>
-          ))}
-        </div>
+        isCompactLandscape ? (
+          <div
+            style={{
+              bottom: 'calc(3.9rem + env(safe-area-inset-bottom, 0px))',
+              left: 'calc(10.25rem + env(safe-area-inset-left, 0px))',
+              right: 'calc(11.25rem + env(safe-area-inset-right, 0px))',
+            }}
+            className="fixed z-30 pointer-events-auto flex items-center justify-start sm:justify-center gap-1.5 overflow-x-auto scrollbar-none touch-pan-x px-1"
+          >
+            {nearInteractions.map((act, i) => (
+              <button
+                key={`${act.title}-${i}`}
+                type="button"
+                onClick={act.action}
+                className="h-9 px-3 rounded-xl bg-gradient-to-r from-pink-500/95 via-rose-500/95 to-purple-600/95 hover:from-pink-400 hover:to-purple-500 text-white font-heading font-bold text-[11px] shadow-[0_4px_14px_rgba(244,114,182,0.45)] flex items-center gap-1 active:scale-95 transition cursor-pointer border border-white/40 whitespace-nowrap shrink-0"
+              >
+                <span className="text-sm shrink-0">{act.icon}</span>
+                <span>{act.title}</span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="zen-safe-x absolute bottom-24 sm:bottom-20 inset-x-4 mx-auto w-fit max-w-[min(92vw,780px)] z-30 pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+            {nearInteractions.map((act, i) => (
+              <button
+                key={`${act.title}-${i}`}
+                type="button"
+                onClick={act.action}
+                className="h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl bg-gradient-to-r from-pink-500/95 via-rose-500/95 to-purple-600/95 hover:from-pink-400 hover:to-purple-500 text-white font-heading font-bold text-xs sm:text-[13px] shadow-[0_6px_20px_rgba(244,114,182,0.45)] flex items-center gap-1.5 active:scale-95 transition cursor-pointer border border-white/40 whitespace-nowrap"
+              >
+                <span className="text-sm sm:text-base shrink-0">{act.icon}</span>
+                <span>{act.title}</span>
+              </button>
+            ))}
+          </div>
+        )
       )}
 
       {/* TOP-LEFT EXPLORATION & CAMERA BAR (Tách rõ khỏi thanh trên cùng) */}
-      <div className="zen-landscape-subbar zen-safe-x absolute top-[62px] sm:top-[68px] left-2 sm:left-5 z-30 pointer-events-auto flex flex-wrap items-center gap-1.5 max-w-[66vw]">
+      <div
+        className={`zen-landscape-subbar zen-safe-x absolute top-[62px] sm:top-[68px] left-2 sm:left-5 z-30 pointer-events-auto flex items-center gap-1.5 ${
+          isCompactLandscape ? 'max-w-[44vw] flex-nowrap' : 'flex-wrap max-w-[66vw]'
+        }`}
+      >
         <button
           type="button"
           onClick={() => zenWorldBridge.commands.toggleTour()}
@@ -935,15 +1020,17 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
           </span>
         </button>
 
-        {/* Quick Pitch Tilt Button */}
-        <button
-          type="button"
-          onClick={() => zenWorldBridge.commands.tiltCameraUp()}
-          className="hidden sm:flex h-8 sm:h-9 px-3 rounded-xl font-heading text-xs font-bold shadow-xl items-center gap-1.5 transition-all cursor-pointer border anime-glass-panel hover:bg-white/10 text-purple-200 hover:text-white border-pink-400/30 whitespace-nowrap shrink-0"
-          title="Click chuột để đi • Kéo xoay góc nhìn • Lăn chuột thu phóng — Bấm để ngước nhìn"
-        >
-          <span>✨ Ngước Nhìn</span>
-        </button>
+        {/* Quick Pitch Tilt Button (hidden on compact mobile landscape to leave center open) */}
+        {!isCompactLandscape && (
+          <button
+            type="button"
+            onClick={() => zenWorldBridge.commands.tiltCameraUp()}
+            className="hidden sm:flex h-8 sm:h-9 px-3 rounded-xl font-heading text-xs font-bold shadow-xl items-center gap-1.5 transition-all cursor-pointer border anime-glass-panel hover:bg-white/10 text-purple-200 hover:text-white border-pink-400/30 whitespace-nowrap shrink-0"
+            title="Click chuột để đi • Kéo xoay góc nhìn • Lăn chuột thu phóng — Bấm để ngước nhìn"
+          >
+            <span>✨ Ngước Nhìn</span>
+          </button>
+        )}
       </div>
 
       {/* TOP-RIGHT QUICK PLAYER ACTIONS (Thưởng Trà + Thắp Nhang không trùng lặp) */}
@@ -953,10 +1040,13 @@ export const Zen3DOverlays: React.FC<Zen3DOverlaysProps> = ({
             type="button"
             onClick={onDrinkTea}
             title="Uống chén trà ấm hồi phục 35 Tâm Lực"
-            className="h-8 sm:h-9 px-3 rounded-xl bg-teal-950/85 hover:bg-teal-900 border border-teal-500/45 text-teal-100 font-heading text-xs font-bold flex items-center gap-1.5 shadow-xl transition cursor-pointer backdrop-blur-md whitespace-nowrap shrink-0"
+            aria-label="Thưởng Trà hồi phục Tâm Lực"
+            className={`h-8 sm:h-9 rounded-xl bg-teal-950/85 hover:bg-teal-900 border border-teal-500/45 text-teal-100 font-heading text-xs font-bold flex items-center justify-center gap-1.5 shadow-xl transition cursor-pointer backdrop-blur-md whitespace-nowrap shrink-0 ${
+              isCompactLandscape ? 'px-2.5' : 'px-3'
+            }`}
           >
             <Coffee className="w-3.5 h-3.5 text-teal-300 shrink-0" />
-            <span className="hidden sm:inline">Thưởng Trà</span>
+            {!isCompactLandscape && <span className="hidden sm:inline">Thưởng Trà</span>}
           </button>
         )}
 

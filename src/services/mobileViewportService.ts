@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   evaluateMobileLayoutProfile,
+  resolveFullscreenStrategy,
+  type FullscreenStrategy,
   type MobileLayoutProfile,
   type ViewportSnapshot,
 } from '../canvas/domain/mobilePlayMode';
@@ -14,9 +16,33 @@ interface WebkitElement extends HTMLElement {
   webkitRequestFullscreen?: () => Promise<void> | void;
 }
 
+interface StandaloneNavigator extends Navigator {
+  standalone?: boolean;
+}
+
 interface OrientationLockable {
   lock?: (orientation: 'landscape' | 'landscape-primary' | 'portrait' | 'any') => Promise<void>;
   unlock?: () => void;
+}
+
+export function isStandaloneDisplayMode(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  const nav = navigator as StandaloneNavigator;
+  if (nav.standalone === true) return true;
+  if (typeof window.matchMedia === 'function') {
+    return (
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.matchMedia('(display-mode: fullscreen)').matches
+    );
+  }
+  return false;
+}
+
+export function isIosBrowserDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (/iPhone|iPad|iPod/i.test(ua)) return true;
+  return navigator.platform === 'MacIntel' && (navigator.maxTouchPoints ?? 0) > 1;
 }
 
 export function isFullscreenActive(): boolean {
@@ -44,18 +70,29 @@ function docSupportsFullscreen(): boolean {
   return true;
 }
 
+export function getFullscreenStrategy(): FullscreenStrategy {
+  return resolveFullscreenStrategy({
+    isFullscreenApiSupported: isFullscreenSupported(),
+    isStandalone: isStandaloneDisplayMode(),
+    isIosDevice: isIosBrowserDevice(),
+    isFullscreenActive: isFullscreenActive(),
+  });
+}
+
 export async function enterFullscreenLandscape(): Promise<{
   fullscreenEntered: boolean;
   orientationLocked: boolean;
+  strategy: FullscreenStrategy;
 }> {
+  const strategy = getFullscreenStrategy();
   if (typeof document === 'undefined' || typeof window === 'undefined') {
-    return { fullscreenEntered: false, orientationLocked: false };
+    return { fullscreenEntered: false, orientationLocked: false, strategy };
   }
 
-  let fullscreenEntered = isFullscreenActive();
+  let fullscreenEntered = isFullscreenActive() || isStandaloneDisplayMode();
   const root = document.documentElement as WebkitElement;
 
-  if (!fullscreenEntered && root) {
+  if (!fullscreenEntered && strategy === 'NATIVE_API' && root) {
     try {
       if (typeof root.requestFullscreen === 'function') {
         try {
@@ -84,7 +121,7 @@ export async function enterFullscreenLandscape(): Promise<{
     orientationLocked = false;
   }
 
-  return { fullscreenEntered, orientationLocked };
+  return { fullscreenEntered, orientationLocked, strategy };
 }
 
 export async function exitFullscreenAndUnlock(): Promise<void> {
@@ -136,11 +173,13 @@ export function readViewportSnapshot(): ViewportSnapshot {
     height,
     isTouchDevice,
     isFullscreen: isFullscreenActive(),
+    isStandalone: isStandaloneDisplayMode(),
   };
 }
 
 export function useMobilePlayMode() {
   const [dismissedRotatePrompt, setDismissedRotatePrompt] = useState<boolean>(false);
+  const [dismissedFullscreenPill, setDismissedFullscreenPill] = useState<boolean>(false);
   const [hasUserExited, setHasUserExited] = useState<boolean>(false);
   const [snapshot, setSnapshot] = useState<ViewportSnapshot>(() => readViewportSnapshot());
 
@@ -151,6 +190,17 @@ export function useMobilePlayMode() {
   const profile: MobileLayoutProfile = useMemo(
     () => evaluateMobileLayoutProfile(snapshot, dismissedRotatePrompt),
     [snapshot, dismissedRotatePrompt]
+  );
+
+  const fullscreenStrategy: FullscreenStrategy = useMemo(
+    () =>
+      resolveFullscreenStrategy({
+        isFullscreenApiSupported: isFullscreenSupported(),
+        isStandalone: snapshot.isStandalone === true,
+        isIosDevice: isIosBrowserDevice(),
+        isFullscreenActive: snapshot.isFullscreen,
+      }),
+    [snapshot.isStandalone, snapshot.isFullscreen]
   );
 
   useEffect(() => {
@@ -184,11 +234,15 @@ export function useMobilePlayMode() {
 
   return {
     profile,
+    fullscreenStrategy,
     isFullscreen: snapshot.isFullscreen,
+    isStandalone: snapshot.isStandalone === true,
     hasUserExited,
     setHasUserExited,
     dismissedRotatePrompt,
     dismissRotatePrompt: () => setDismissedRotatePrompt(true),
+    dismissedFullscreenPill,
+    dismissFullscreenPill: () => setDismissedFullscreenPill(true),
     requestEnterFullscreenLandscape,
     requestExitFullscreen,
     syncLayout,

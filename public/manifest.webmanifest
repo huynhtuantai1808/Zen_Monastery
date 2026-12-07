@@ -1,0 +1,27 @@
+{
+  "name": "Tịnh Tâm Sơn Tự - Zen Monastery",
+  "short_name": "Sơn Tự 3D",
+  "description": "Thế giới 3D tu tập chánh niệm, thanh lọc tâm trí và chữa lành tại Tịnh Tâm Sơn Tự.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#090614",
+  "theme_color": "#090614",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

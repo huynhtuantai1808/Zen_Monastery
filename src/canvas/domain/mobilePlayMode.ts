@@ -3,6 +3,7 @@ export interface ViewportSnapshot {
   readonly height: number;
   readonly isTouchDevice: boolean;
   readonly isFullscreen: boolean;
+  readonly isStandalone?: boolean;
 }
 
 export interface MobileLayoutProfile {
@@ -13,6 +14,20 @@ export interface MobileLayoutProfile {
   readonly isCompactLandscape: boolean;
   readonly needsOrientationPrompt: boolean;
   readonly recommendFullscreen: boolean;
+  readonly isStandalone: boolean;
+}
+
+export type FullscreenStrategy =
+  | 'ALREADY_STANDALONE'
+  | 'NATIVE_API'
+  | 'IOS_HOME_SCREEN'
+  | 'UNSUPPORTED';
+
+export interface FullscreenCapabilityInput {
+  readonly isFullscreenApiSupported: boolean;
+  readonly isStandalone: boolean;
+  readonly isIosDevice: boolean;
+  readonly isFullscreenActive?: boolean;
 }
 
 export interface BackNavigationContext {
@@ -48,7 +63,8 @@ export function evaluateMobileLayoutProfile(
   const height = sanitizeDimension(snapshot.height, 720);
   const shortEdge = Math.min(width, height);
   const isTouchDevice = Boolean(snapshot.isTouchDevice);
-  const isFullscreen = Boolean(snapshot.isFullscreen);
+  const isStandalone = snapshot.isStandalone === true;
+  const isFullscreen = Boolean(snapshot.isFullscreen) || isStandalone;
 
   const isPhoneViewport =
     shortEdge <= MAX_PHONE_SHORT_EDGE_PX || (isTouchDevice && shortEdge <= 640);
@@ -66,7 +82,33 @@ export function evaluateMobileLayoutProfile(
     isCompactLandscape,
     needsOrientationPrompt,
     recommendFullscreen,
+    isStandalone,
   };
+}
+
+/**
+ * Classifies how fullscreen / landscape entry should behave on the current device browser:
+ * - ALREADY_STANDALONE: already launched from Home Screen / standalone / active fullscreen.
+ * - NATIVE_API: supports standard requestFullscreen (Android Chrome, Desktop, etc.).
+ * - IOS_HOME_SCREEN: iOS Safari / Chrome WebKit lacks DOM fullscreen + orientation.lock,
+ *   requiring Home-Screen PWA install or manual device rotation guidance.
+ * - UNSUPPORTED: browser exposes neither Fullscreen API nor iOS install path.
+ */
+export function resolveFullscreenStrategy(
+  input: FullscreenCapabilityInput | null | undefined
+): FullscreenStrategy {
+  const isStandalone = input?.isStandalone === true;
+  const isFullscreenActive = input?.isFullscreenActive === true;
+  if (isStandalone || isFullscreenActive) {
+    return 'ALREADY_STANDALONE';
+  }
+  if (input?.isFullscreenApiSupported === true) {
+    return 'NATIVE_API';
+  }
+  if (input?.isIosDevice === true) {
+    return 'IOS_HOME_SCREEN';
+  }
+  return 'UNSUPPORTED';
 }
 
 /**

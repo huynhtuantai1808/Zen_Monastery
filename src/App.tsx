@@ -97,27 +97,39 @@ export default function App() {
   const [openWorldActivity, setOpenWorldActivity] = useState<'NONE' | 'SWEEP' | 'TEA' | 'DHARMA'>('NONE');
   const [showPostExitBar, setShowPostExitBar] = useState<boolean>(false);
   const [isExitedStandby, setIsExitedStandby] = useState<boolean>(false);
+  const [showFullscreenGuide, setShowFullscreenGuide] = useState<boolean>(false);
 
   const {
     profile: mobileProfile,
+    fullscreenStrategy,
     isFullscreen,
+    isStandalone,
     hasUserExited,
     setHasUserExited,
     dismissRotatePrompt,
+    dismissedFullscreenPill,
+    dismissFullscreenPill,
     requestEnterFullscreenLandscape,
     requestExitFullscreen,
   } = useMobilePlayMode();
 
-  // Tự động xin Full Màn Hình + Xoay Ngang khi người chơi truy cập trên điện thoại
+  // Tự động xin Full Màn Hình + Xoay Ngang khi truy cập từ trình duyệt hỗ trợ Fullscreen API (Android/WebView)
   useEffect(() => {
-    if (!mobileProfile.isPhoneViewport || hasUserExited || isFullscreen || isExitedStandby) {
+    if (
+      !mobileProfile.isPhoneViewport ||
+      hasUserExited ||
+      isFullscreen ||
+      isStandalone ||
+      isExitedStandby ||
+      fullscreenStrategy !== 'NATIVE_API'
+    ) {
       return;
     }
 
-    // Thử kích hoạt ngay khi mở link (hoạt động trực tiếp trên WebView/PWA/trình duyệt cho phép)
+    // Thử kích hoạt ngay khi mở link (hoạt động trực tiếp trên WebView/trình duyệt cho phép)
     void requestEnterFullscreenLandscape();
 
-    // Dự phòng trên Chrome/Safari di động: tự động vào Full Màn Hình + Ngang ngay chạm đầu tiên
+    // Dự phòng trên Chrome/Edge Android: tự động vào Full Màn Hình + Ngang ngay chạm đầu tiên
     const handleFirstGesture = (e: Event) => {
       const target = e.target as HTMLElement | null;
       if (target?.closest('[data-no-auto-fullscreen="true"]')) {
@@ -134,9 +146,19 @@ export default function App() {
     mobileProfile.isPhoneViewport,
     hasUserExited,
     isFullscreen,
+    isStandalone,
     isExitedStandby,
+    fullscreenStrategy,
     requestEnterFullscreenLandscape,
   ]);
+
+  const handleExplicitFullscreenTrigger = useCallback(async () => {
+    setShowPostExitBar(false);
+    const result = await requestEnterFullscreenLandscape();
+    if (!result.fullscreenEntered && result.strategy !== 'ALREADY_STANDALONE') {
+      setShowFullscreenGuide(true);
+    }
+  }, [requestEnterFullscreenLandscape]);
 
   const visiblePostExitBar = showPostExitBar && !isFullscreen;
 
@@ -180,10 +202,9 @@ export default function App() {
     if (isFullscreen) {
       void requestExitFullscreen();
     } else {
-      setShowPostExitBar(false);
-      void requestEnterFullscreenLandscape();
+      void handleExplicitFullscreenTrigger();
     }
-  }, [isFullscreen, requestExitFullscreen, requestEnterFullscreenLandscape]);
+  }, [isFullscreen, requestExitFullscreen, handleExplicitFullscreenTrigger]);
 
   // Đồng bộ lớp `.low-fx` lên document.body để tắt backdrop-blur nặng khi bật Giao Diện Nhẹ
   useEffect(() => {
@@ -354,27 +375,31 @@ export default function App() {
         onDrinkTea={handleDrinkTea}
         onToggleMobileDrawer={() => setShowMobileDrawer((prev) => !prev)}
         onBackExit={handleBackExit}
-        onToggleFullscreen={handleToggleFullscreen}
+        onToggleFullscreen={isStandalone ? undefined : handleToggleFullscreen}
       />
 
       {/* LỚP ĐIỀU PHỐI FULLSCREEN NGANG & NÚT THOÁT CHO ĐIỆN THOẠI */}
       <MobilePlayOverlay
         profile={mobileProfile}
+        fullscreenStrategy={fullscreenStrategy}
         isFullscreen={isFullscreen}
         hasUserExited={hasUserExited}
         showPostExitBar={visiblePostExitBar}
         isExitedStandby={isExitedStandby}
+        showFullscreenGuide={showFullscreenGuide}
+        dismissedFullscreenPill={dismissedFullscreenPill}
         onEnterFullscreenLandscape={() => {
-          setShowPostExitBar(false);
-          void requestEnterFullscreenLandscape();
+          void handleExplicitFullscreenTrigger();
         }}
         onBackExit={handleBackExit}
         onLeavePage={handleLeavePage}
         onDismissRotatePrompt={dismissRotatePrompt}
         onDismissPostExitBar={() => setShowPostExitBar(false)}
+        onDismissFullscreenGuide={() => setShowFullscreenGuide(false)}
+        onDismissFullscreenPill={dismissFullscreenPill}
         onResumeFromStandby={() => {
           setIsExitedStandby(false);
-          void requestEnterFullscreenLandscape();
+          void handleExplicitFullscreenTrigger();
         }}
       />
 
