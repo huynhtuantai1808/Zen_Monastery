@@ -289,6 +289,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
 
   // Vầng Hào Quang Phước Báu (Buddhist Merit Halo)
   const meritHaloGroupRef = useRef<THREE.Group | null>(null);
+  const meritHaloRaysRef = useRef<THREE.Object3D | null>(null);
   const updateMeritHaloRef = useRef<((merit: number, level: number) => void) | null>(null);
   const lastMeritRef = useRef<number>(-1);
 
@@ -457,6 +458,9 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
   const pilgrimageTimerRef = useRef<number>(0);
   const destinationMarkerRef = useRef<THREE.Group | null>(null);
   const nightLightsRef = useRef<THREE.PointLight[]>([]);
+  const allScenePointLightsRef = useRef<THREE.PointLight[]>([]);
+  const nightLightSetRef = useRef<Set<THREE.PointLight>>(new Set());
+  const isNightModeRef = useRef<boolean>(timePhase === 'EVENING');
   const ambientLightRef = useRef<THREE.AmbientLight | null>(null);
   const hemiLightRef = useRef<THREE.HemisphereLight | null>(null);
   const sunLightRef = useRef<THREE.DirectionalLight | null>(null);
@@ -1227,6 +1231,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       charActionsRef.current = rig.actions;
       chibiIncenseBundleRef.current = rig.incenseBundle || null;
       meritHaloGroupRef.current = rig.meritHaloGroup || null;
+      meritHaloRaysRef.current = rig.meritHaloGroup?.getObjectByName('RaysGroup') || null;
       updateMeritHaloRef.current = rig.updateMeritHalo || null;
       rig.updateMeritHalo?.(useGameStore.getState().stats.congDuc, propsRef.current.level);
       rig.actions.idle.stopFading().reset().play();
@@ -1488,6 +1493,61 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     };
   }, []);
 
+  const syncScenePointLightsVisibility = useCallback(
+    (tier: PerformanceProfile['tier'], isNight: boolean) => {
+      const nightLights = nightLightsRef.current;
+      const nightSet = nightLightSetRef.current;
+      const allLights = allScenePointLightsRef.current;
+
+      if (tier === 'HIGH') {
+        for (let i = 0; i < nightLights.length; i++) {
+          const light = nightLights[i];
+          light.visible = true;
+          light.intensity = isNight ? 1.8 : 0.45;
+          light.distance = isNight ? 18 : 10;
+        }
+        for (let i = 0; i < allLights.length; i++) {
+          if (!nightSet.has(allLights[i])) {
+            allLights[i].visible = true;
+          }
+        }
+        return;
+      }
+
+      // On mobile/balanced tiers, strip decorative PBR PointLights from shader loops during daylight
+      // and cap active night lights so mobile TBDR GPUs (e.g. iPhone 15) sustain 60 FPS cleanly.
+      const maxNightLights = tier === 'SAVER' ? 4 : 6;
+      const stride = nightLights.length > 0 ? Math.max(1, Math.ceil(nightLights.length / maxNightLights)) : 1;
+      let enabledNight = 0;
+
+      for (let i = 0; i < nightLights.length; i++) {
+        const light = nightLights[i];
+        if (isNight && i % stride === 0 && enabledNight < maxNightLights) {
+          light.visible = true;
+          light.intensity = 1.85;
+          light.distance = 20;
+          enabledNight++;
+        } else {
+          light.visible = false;
+        }
+      }
+
+      const maxHeroDayLights = tier === 'SAVER' ? 0 : 2;
+      let enabledHero = 0;
+      for (let i = 0; i < allLights.length; i++) {
+        const light = allLights[i];
+        if (nightSet.has(light)) continue;
+        if (!isNight && enabledHero < maxHeroDayLights) {
+          light.visible = true;
+          enabledHero++;
+        } else {
+          light.visible = false;
+        }
+      }
+    },
+    []
+  );
+
   const applyPerformanceProfileToScene = useCallback((profile: PerformanceProfile) => {
     activeProfileRef.current = profile;
     const renderer = rendererRef.current;
@@ -1524,7 +1584,8 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     if (mapleEnsembleRef.current) {
       mapleEnsembleRef.current.setLightweightMode(profile.useLightweightTrees);
     }
-  }, []);
+    syncScenePointLightsVisibility(profile.tier, isNightModeRef.current);
+  }, [syncScenePointLightsVisibility]);
 
   useEffect(() => {
     applyPerformanceProfileToScene(resolvePerformanceProfile(performanceSettings));
@@ -1532,6 +1593,7 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
 
   // Update Day / Night Atmosphere
   useEffect(() => {
+    isNightModeRef.current = isNightMode;
     if (!sceneRef.current || !sunLightRef.current || !ambientLightRef.current || !hemiLightRef.current) return;
     const scene = sceneRef.current;
     const isNight = isNightMode;
@@ -1548,11 +1610,6 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       sunLightRef.current.color.setHex(0x93c5fd);
       sunLightRef.current.intensity = 0.75;
       sunLightRef.current.position.set(40, 85, -50);
-
-      nightLightsRef.current.forEach((light) => {
-        light.intensity = 1.8;
-        light.distance = 18;
-      });
     } else {
       // Warm whimsical Ghibli/Zelda daytime atmosphere
       scene.background = new THREE.Color(0xbfdbfe);
@@ -1566,13 +1623,10 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
       sunLightRef.current.color.setHex(0xffedd5);
       sunLightRef.current.intensity = 1.95;
       sunLightRef.current.position.set(55, 95, 45);
-
-      nightLightsRef.current.forEach((light) => {
-        light.intensity = 0.45;
-        light.distance = 10;
-      });
     }
-  }, [isNightMode]);
+
+    syncScenePointLightsVisibility(activeProfileRef.current.tier, isNight);
+  }, [isNightMode, syncScenePointLightsVisibility]);
 
   // Main Three.js Scene Setup (Mounts once)
   useEffect(() => {
@@ -1740,11 +1794,12 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     const matLotusPlinth = new THREE.MeshStandardMaterial({ map: texLotusPlinth, roughness: 0.65 });
 
     // Signature Jade Green Glazed Ceramic Tile with Specular Sheen (Ngói lưu ly men ngọc)
+    // Keep opaque by default so hardware Early-Z culling stays enabled; indoor fadeable roofs clone & enable transparency on demand.
     const matJadeRoofTile = new THREE.MeshStandardMaterial({
       map: texJadeRoof,
       roughness: 0.32,
       metalness: 0.18,
-      transparent: true,
+      transparent: false,
       opacity: 1.0,
     });
     const matRoofTile = matJadeRoofTile; // Harmonize all monastery roofs with signature jade-green glazed tiles
@@ -1761,25 +1816,25 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     baseMesh.receiveShadow = true;
     scene.add(baseMesh);
 
-    // Stylized Round Puffy Mountain Backdrop (Ghibli / Zelda Hillocks)
+    // Stylized Round Puffy Mountain Backdrop (Ghibli / Zelda Hillocks) — shared lightweight Lambert material
     const mtnGroup = new THREE.Group();
+    const matMountain = new THREE.MeshLambertMaterial({ color: 0x166534 });
     for (let m = 0; m < 10; m++) {
       const angle = (m / 10) * Math.PI * 2;
       const distM = 140 + Math.random() * 30;
       const mtn = new THREE.Mesh(
         new THREE.SphereGeometry(32 + Math.random() * 24, 12, 12),
-        new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.95 })
+        matMountain
       );
       mtn.scale.set(1.4, 1.8, 1.4);
       mtn.position.set(Math.cos(angle) * distM, 15, Math.sin(angle) * distM);
       mtnGroup.add(mtn);
     }
     scene.add(mtnGroup);
-    // Stylized Puffy White Clouds in Sky (prominent when looking up)
+    // Stylized Puffy White Clouds in Sky (lightweight Lambert material)
     const cloudGroup = new THREE.Group();
-    const matCloud = new THREE.MeshStandardMaterial({
+    const matCloud = new THREE.MeshLambertMaterial({
       color: 0xffffff,
-      roughness: 0.9,
       transparent: true,
       opacity: 0.85,
     });
@@ -2382,6 +2437,19 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     );
     spiritParticlesRef.current = spiritPoints;
     scene.add(spiritPoints);
+
+    // Pre-cache all PointLights once for zero-allocation tier/daylight culling (eliminates 32-light shader bottleneck)
+    const scenePointLights = allScenePointLightsRef.current;
+    const nightLightsList = nightLightsRef.current;
+    scenePointLights.length = 0;
+    const nightLightsSet = new Set(nightLightsList);
+    nightLightSetRef.current = nightLightsSet;
+    scene.traverse((obj) => {
+      if ((obj as THREE.PointLight).isPointLight) {
+        scenePointLights.push(obj as THREE.PointLight);
+      }
+    });
+
     applyPerformanceProfileToScene(initialProfile);
 
     // Pre-allocated Raycaster and Vectors for Mouse/Touch (Zero-Allocation on Pointer Events)
@@ -3229,9 +3297,8 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
         // Billboard vầng hào quang phước báu luôn diện kiến camera & xoay nhẹ tia sáng Bát Chánh Đạo
         if (meritHaloGroupRef.current && cameraRef.current) {
           meritHaloGroupRef.current.lookAt(cameraRef.current.position);
-          const rays = meritHaloGroupRef.current.getObjectByName('RaysGroup');
-          if (rays) {
-            rays.rotation.z += 0.006;
+          if (meritHaloRaysRef.current) {
+            meritHaloRaysRef.current.rotation.z += 0.006;
           }
         }
         if (stepCount % 15 === 0) {
@@ -4510,8 +4577,8 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
     const resizeObserver =
       typeof ResizeObserver !== 'undefined'
         ? new ResizeObserver(() => {
-            handleResize();
-          })
+          handleResize();
+        })
         : null;
     resizeObserver?.observe(container);
 
@@ -4598,6 +4665,10 @@ const Zen3DWorldComponent: React.FC<Zen3DWorldProps> = ({
           }
         }
       });
+      scenePointLights.length = 0;
+      nightLightsList.length = 0;
+      nightLightsSet.clear();
+      meritHaloRaysRef.current = null;
       scene.clear();
       renderer.dispose();
       unregisterBridge();

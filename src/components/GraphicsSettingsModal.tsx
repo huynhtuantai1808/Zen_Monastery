@@ -22,8 +22,8 @@ const QUALITY_CARDS: Array<{
     title: 'Đồ họa Tiết Kiệm (Máy yếu)',
     badge: 'Mượt tối đa ⚡',
     badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
-    desc: 'Giới hạn phân giải nhẹ, tắt bóng động & làm mờ nền, giảm mật độ hạt và ưu tiên đồng tu ở gần.',
-    bullets: ['Mục tiêu 30 FPS ổn định, mát máy', 'Tối đa 6 đồng tu 3D gần nhất'],
+    desc: 'Giới hạn phân giải nhẹ, tắt bóng động & làm mờ nền, giảm mật độ hạt và tối ưu shader cho di động.',
+    bullets: ['Mục tiêu 60 FPS mượt mà, nhẹ GPU', 'Tối đa 6 đồng tu 3D gần nhất'],
     iconBgActive: 'bg-emerald-500/20 text-emerald-300',
   },
   {

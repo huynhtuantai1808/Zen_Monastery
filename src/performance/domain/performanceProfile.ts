@@ -46,7 +46,7 @@ const PRESET_PROFILES: Record<PerformanceQualityTier, PerformanceProfile> = {
     remoteUpdateStride: 2,
     npcUpdateStrideScale: 2,
     liteUi: true,
-    targetFps: 30,
+    targetFps: 60,
     useLightweightTrees: true,
   }),
   BALANCED: Object.freeze({
@@ -177,7 +177,14 @@ export function detectInitialPerformanceSettings(
     return getPresetDefaultSettings('SAVER');
   }
 
-  if (signals.prefersReducedMotion === true || signals.isTouchDevice === true) {
+  if (signals.prefersReducedMotion === true) {
+    return {
+      ...getPresetDefaultSettings('SAVER'),
+      targetFps: 30,
+    };
+  }
+
+  if (signals.isTouchDevice === true) {
     return getPresetDefaultSettings('SAVER');
   }
 

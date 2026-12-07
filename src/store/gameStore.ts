@@ -604,7 +604,17 @@ export const useGameStore = create<GameState>((set, get) => ({
   saveToStorage: () => {
     try {
       const { stats, quests, journal, graphicsQuality, performanceSettings, questProgress, unlockedQuotes, characterCustomized } = get();
-      const payload = { stats, quests, journal, graphicsQuality, performanceSettings, questProgress, unlockedQuotes, characterCustomized };
+      const payload = {
+        stats,
+        quests,
+        journal,
+        graphicsQuality,
+        performanceSettings,
+        questProgress,
+        unlockedQuotes,
+        characterCustomized,
+        perfMigratedTo60: true,
+      };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // Ignore storage errors
@@ -633,15 +643,28 @@ export const useGameStore = create<GameState>((set, get) => ({
         const lvl = typeof parsed.level === 'number' ? parsed.level : (parsed.stats?.level ?? current.stats.level);
         const merit = typeof parsed.merit === 'number' ? parsed.merit : (parsed.stats?.congDuc ?? current.stats.congDuc);
         const stam = typeof parsed.stamina === 'number' ? parsed.stamina : (parsed.stats?.tamLuc ?? current.stats.tamLuc);
+        const hardwareSignals = collectBrowserHardwareSignals();
         const hasStoredPerf = Boolean(parsed.performanceSettings || parsed.graphicsQuality);
         const hardwareDefault = hasStoredPerf
           ? current.performanceSettings
-          : detectInitialPerformanceSettings(collectBrowserHardwareSignals());
+          : detectInitialPerformanceSettings(hardwareSignals);
         const sanitizedPerf = sanitizePerformanceSettings(
           parsed.performanceSettings,
           parsed.graphicsQuality,
           hardwareDefault.quality
         );
+
+        // One-time migration: legacy mobile SAVER saves defaulted to 30 FPS; upgrade to smooth 60 FPS
+        // unless the user prefers reduced motion. Subsequent manual 30 FPS toggles remain respected.
+        if (
+          parsed.perfMigratedTo60 !== true &&
+          sanitizedPerf.quality === 'SAVER' &&
+          sanitizedPerf.targetFps === 30 &&
+          hardwareSignals?.prefersReducedMotion !== true
+        ) {
+          sanitizedPerf.targetFps = 60;
+          needsSaveUpgrade = true;
+        }
 
         set({
           characterCustomized: wasCustomized,

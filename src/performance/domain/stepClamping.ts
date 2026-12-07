@@ -20,7 +20,8 @@ export function clampFrameDeltaSec(
 
 /**
  * Frame-pacing gate supporting 30 FPS battery/low-spec cap or 60 FPS standard ticks.
- * Uses a 1.5ms jitter allowance for ~60Hz vsync intervals (`31.5ms` budget at 30 FPS).
+ * Uses a 4.8ms jitter allowance for 60Hz vsync intervals (`28.5ms` budget at 30 FPS)
+ * so minor rAF scheduling variance never drops pacing from 30 FPS down to 20 FPS.
  */
 export function shouldExecutePacedTick(
   elapsedSinceLastRenderMs: number,
@@ -32,5 +33,5 @@ export function shouldExecutePacedTick(
   if (targetFps === 60) {
     return true;
   }
-  return elapsedSinceLastRenderMs >= 31.5;
+  return elapsedSinceLastRenderMs >= 28.5;
 }
